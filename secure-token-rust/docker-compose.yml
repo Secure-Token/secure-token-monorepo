@@ -1,0 +1,63 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-secure_token}
+      POSTGRES_USER: ${POSTGRES_USER:-secure_token}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?create a local .env first}
+    volumes: [pg:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  qdrant:
+    image: qdrant/qdrant:v1.20.0
+    profiles: [memory]
+    volumes: [qdrant:/qdrant/storage]
+  api:
+    build:
+      context: .
+      dockerfile: deploy/docker/api.Dockerfile
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-secure_token}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB:-secure_token}
+      REDIS_URL: redis://redis/
+      ST_MODEL_ORIGINS: ${ST_MODEL_ORIGINS:-}
+      ST_QDRANT_URL: ${ST_QDRANT_URL:-}
+      ST_EMBED_URL: ${ST_EMBED_URL:-}
+      ST_EMBED_MODEL: ${ST_EMBED_MODEL:-}
+      ST_EMBED_MODE: ${ST_EMBED_MODE:-local}
+      ST_EMBED_DIMENSIONS: ${ST_EMBED_DIMENSIONS:-}
+      ST_SANDBOX_ENABLED: ${ST_SANDBOX_ENABLED:-false}
+      ST_OTLP_TRACES_URL: ${ST_OTLP_TRACES_URL:-}
+      RUST_LOG: ${RUST_LOG:-info}
+    ports: ["127.0.0.1:8080:8080"]
+    restart: unless-stopped
+  worker:
+    build:
+      context: .
+      dockerfile: deploy/docker/worker.Dockerfile
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-secure_token}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB:-secure_token}
+      REDIS_URL: redis://redis/
+      ST_SANDBOX_URL: ${ST_SANDBOX_URL:-}
+      ST_SANDBOX_KEY: ${ST_SANDBOX_KEY:-}
+      ST_OTLP_TRACES_URL: ${ST_OTLP_TRACES_URL:-}
+      RUST_LOG: ${RUST_LOG:-info}
+    restart: unless-stopped
+
+volumes:
+  pg:
+  qdrant:

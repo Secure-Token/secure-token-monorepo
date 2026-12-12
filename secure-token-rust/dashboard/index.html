@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secure-Token Console</title>
+<style>
+  :root { color-scheme: dark; font: 16px system-ui; background: #101724; color: #eff6ff }
+  body { margin: 0 }
+  main { max-width: 62rem; margin: 3rem auto; padding: 0 1.4rem }
+  h1 { margin-bottom: .4rem; font-size: 2.3rem }
+  p { color: #bbcee4; max-width: 60ch }
+  form { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin: 2rem 0 }
+  label { display: grid; gap: .5rem }
+  input, button { font: inherit; border-radius: .5rem; padding: .7rem; border: 1px solid #567188 }
+  input { width: min(28rem, 65vw); background: #17243a }
+  button { background: #9edfce; color: #0e2830; cursor: pointer; font-weight: 650 }
+  dl { display: grid; grid-template-columns: repeat(auto-fit,minmax(10rem,1fr)); gap: 1rem }
+  dl div { padding: 1rem; background: #17243a; border-radius: .8rem }
+  dt { color: #bbcee4 } dd { margin: .35rem 0 0; font-size: 1.6rem }
+  table { border-collapse: collapse; width: 100%; text-align: left }
+  th, td { padding: .7rem .4rem; border-bottom: 1px solid #465873; overflow-wrap: anywhere }
+  .chart { display: grid; gap: .5rem; margin: 1rem 0 2rem }
+  .chart div { display: grid; grid-template-columns: 6rem minmax(6rem,1fr) 5rem; gap: .65rem; align-items: center }
+  meter { width: 100% }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #17243a; padding: .7rem }
+</style>
+<main>
+  <h1>Secure-Token</h1>
+  <p>Review today's usage, wallet balance, and claim decisions.</p>
+  <form id="access">
+    <label>Developer key<input id="secret" type="password" autocomplete="off" required></label>
+    <button>Refresh</button>
+  </form>
+  <p id="status" role="status"></p>
+  <dl id="stats"></dl>
+  <h2>Token spend</h2>
+  <div id="trend" class="chart"></div>
+  <h2>Claim quality by day</h2>
+  <div id="quality" class="chart"></div>
+  <h2>Claims</h2>
+  <table><thead><tr><th>Claim</th><th>State</th><th>Credits</th><th>Quality</th></tr></thead><tbody id="claims"></tbody></table>
+  <h2>Team memory</h2>
+  <form id="search">
+    <label>Project ID<input id="project" required></label>
+    <label>Search project decisions<input id="query" required></label>
+    <button>Search</button>
+  </form>
+  <p id="memory-status" role="status"></p>
+  <div id="matches"></div>
+</main>
+<script type="module">
+  const form = document.querySelector('#access');
+  const status = document.querySelector('#status');
+  const stats = document.querySelector('#stats');
+  const claims = document.querySelector('#claims');
+  const trend = document.querySelector('#trend');
+  const quality = document.querySelector('#quality');
+  const labels = { requests_today: 'Requests today', reused_today: 'Reused responses',
+    model_tokens_today: 'Model tokens today', wallet: 'Wallet credits', reserve: 'Reserve credits' };
+  const write = (parent, tag, text) => {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    parent.append(el);
+    return el;
+  };
+  const chart = (parent, rows, field, maximum, format) => {
+    parent.replaceChildren();
+    if (!rows.length) {
+      write(parent, 'p', 'No data for the last 14 days.');
+      return;
+    }
+    for (const row of rows) {
+      const line = write(parent, 'div', '');
+      write(line, 'span', row.day);
+      const meter = write(line, 'meter', '');
+      meter.max = maximum;
+      meter.value = Number(row[field] ?? 0);
+      meter.setAttribute('aria-label', row.day + ' ' + format(meter.value));
+      write(line, 'span', format(meter.value));
+    }
+  };
+  const keyHeaders = () => ({ Authorization: 'Bearer ' + document.querySelector('#secret').value });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    stats.replaceChildren();
+    claims.replaceChildren();
+    status.textContent = 'Loading';
+    trend.replaceChildren();
+    quality.replaceChildren();
+    const headers = keyHeaders();
+    try {
+      const values = await Promise.all(['/api/usage', '/api/claims', '/api/analytics'].map(async path => {
+        const result = await fetch(path, { headers, cache: 'no-store' });
+        if (!result.ok) throw new Error('Request failed (' + result.status + ')');
+        return result.json();
+      }));
+      for (const [key,label] of Object.entries(labels)) {
+        if (values[0][key] == null) continue;
+        const card = write(stats, 'div', '');
+        write(card, 'dt', label);
+        write(card, 'dd', values[0][key].toLocaleString());
+      }
+      for (const claim of values[1]) {
+        const row = write(claims, 'tr', '');
+        for (const text of [claim.id, claim.state, claim.credited, claim.decision?.quality?.score?.toFixed(2) ?? 'Pending']) {
+          write(row, 'td', text);
+        }
+      }
+      const dat = values[2];
+      chart(trend, dat.spend, 'tokens', Math.max(1, ...dat.spend.map(row => row.tokens)), value => value.toLocaleString());
+      chart(quality, dat.quality, 'mean_quality', 1, value => value.toFixed(2));
+      if (dat.reserve_health) {
+        const card = write(stats, 'div', '');
+        write(card, 'dt', 'Reserve solvency');
+        write(card, 'dd', dat.reserve_health.solvency == null ? 'No forecast' : Number(dat.reserve_health.solvency).toFixed(2) + '×');
+      }
+      status.textContent = values[1].length ? '' : 'No claims submitted.';
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  });
+  document.querySelector('#search').addEventListener('submit', async event => {
+    event.preventDefault();
+    const output = document.querySelector('#matches');
+    const message = document.querySelector('#memory-status');
+    output.replaceChildren();
+    message.textContent = 'Searching';
+    try {
+      const project = encodeURIComponent(document.querySelector('#project').value.trim());
+      const query = document.querySelector('#query').value.trim();
+      const response = await fetch('/api/projects/' + project + '/memory/search', {
+        method: 'POST', headers: { ...keyHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ collection: 'context', query }), cache: 'no-store',
+      });
+      if (!response.ok) throw new Error('Search failed (' + response.status + ')');
+      const { matches } = await response.json();
+      for (const item of matches) {
+        write(output, 'p', (item.path || 'Project record') + ' · ' + item.commit.slice(0, 12));
+        write(output, 'pre', item.text);
+      }
+      message.textContent = matches.length ? '' : 'No matching project records.';
+    } catch (error) {
+      message.textContent = error.message;
+    }
+  });
+</script>
+</html>

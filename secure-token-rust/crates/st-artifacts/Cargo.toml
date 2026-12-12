@@ -1,0 +1,14 @@
+[package]
+name = "st-artifacts"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+bytes.workspace = true
+object_store = { version = "0.12", features = ["aws"] }
+serde_json.workspace = true
+st-core.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

@@ -1,0 +1,452 @@
+#![forbid(unsafe_code)]
+
+use async_trait::async_trait;
+use chrono::Utc;
+use qdrant_client::{
+    qdrant::{
+        point_id, Condition, CreateCollectionBuilder, Distance, Filter, PointStruct,
+        QueryPointsBuilder, UpsertPointsBuilder, VectorParamsBuilder,
+    },
+    Qdrant,
+};
+use reqwest::{Client, Url};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use st_core::{Error, Principal};
+use st_store::{workspace::Project, Store};
+use std::{collections::HashMap, sync::Arc, time::Duration};
+use tree_sitter::{Node, Parser};
+use uuid::Uuid;
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Collection {
+    Context,
+    Code,
+    Snapshot,
+    Model,
+}
+
+impl Collection {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Context => "team_context",
+            Self::Code => "code_chunks",
+            Self::Snapshot => "snapshots",
+            Self::Model => "model_registry",
+        }
+    }
+
+    fn kind(self) -> &'static str {
+        match self {
+            Self::Context => "context",
+            Self::Code => "code",
+            Self::Snapshot => "snapshot",
+            Self::Model => "model",
+        }
+    }
+}
+
+#[async_trait]
+pub trait EmbeddingProvider: Send + Sync {
+    async fn embed(&self, input: &str) -> Result<Vec<f32>, Error>;
+}
+
+#[derive(Clone)]
+pub struct HttpEmbeddings {
+    client: Client,
+    endpoint: Url,
+    model: String,
+    secret: Option<String>,
+    local: bool,
+}
+
+impl HttpEmbeddings {
+    pub fn new(
+        endpoint: Url,
+        model: String,
+        secret: Option<String>,
+        local: bool,
+    ) -> Result<Self, Error> {
+        if !(local || endpoint.scheme() == "https")
+            || !endpoint.username().is_empty()
+            || endpoint.password().is_some()
+        {
+            return Err(Error::Invalid("invalid embedding endpoint"));
+        }
+        let client = Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(15))
+            .build()
+            .map_err(|_| Error::Unavailable)?;
+        Ok(Self {
+            client,
+            endpoint,
+            model,
+            secret,
+            local,
+        })
+    }
+}
+
+#[async_trait]
+impl EmbeddingProvider for HttpEmbeddings {
+    async fn embed(&self, input: &str) -> Result<Vec<f32>, Error> {
+        let mut request = self
+            .client
+            .post(self.endpoint.clone())
+            .json(&json!({"model":self.model,"input":input}));
+        if let Some(secret) = &self.secret {
+            request = request.bearer_auth(secret);
+        }
+        let response: Value = request
+            .send()
+            .await
+            .map_err(|_| Error::Upstream)?
+            .error_for_status()
+            .map_err(|_| Error::Upstream)?
+            .json()
+            .await
+            .map_err(|_| Error::Upstream)?;
+        let vector = if self.local {
+            &response["embeddings"][0]
+        } else {
+            &response["data"][0]["embedding"]
+        };
+        serde_json::from_value(vector.clone()).map_err(|_| Error::Upstream)
+    }
+}
+
+#[derive(Clone)]
+pub struct Memory {
+    qdrant: Arc<Qdrant>,
+    embedding: Arc<dyn EmbeddingProvider>,
+    dimensions: usize,
+    store: Store,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Record {
+    pub collection: Collection,
+    pub text: String,
+    pub path: Option<String>,
+    pub language: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Match {
+    pub id: Uuid,
+    pub text: String,
+    pub path: Option<String>,
+    pub commit: String,
+    pub score: f64,
+}
+
+impl Memory {
+    pub fn new(
+        store: Store,
+        endpoint: &str,
+        key: Option<String>,
+        embedding: Arc<dyn EmbeddingProvider>,
+        dimensions: usize,
+    ) -> Result<Self, Error> {
+        if !(1..=8192).contains(&dimensions) {
+            return Err(Error::Invalid("invalid embedding dimensions"));
+        }
+        let qdrant = Qdrant::from_url(endpoint)
+            .api_key(key)
+            .timeout(Duration::from_secs(8))
+            .build()
+            .map_err(|_| Error::Unavailable)?;
+        Ok(Self {
+            qdrant: Arc::new(qdrant),
+            embedding,
+            dimensions,
+            store,
+        })
+    }
+
+    pub async fn ensure_collections(&self) -> Result<(), Error> {
+        for collection in [
+            Collection::Context,
+            Collection::Code,
+            Collection::Snapshot,
+            Collection::Model,
+        ] {
+            let name = collection.name();
+            if !self
+                .qdrant
+                .collection_exists(name)
+                .await
+                .map_err(|_| Error::Unavailable)?
+            {
+                let create = self
+                    .qdrant
+                    .create_collection(CreateCollectionBuilder::new(name).vectors_config(
+                        VectorParamsBuilder::new(self.dimensions as u64, Distance::Cosine),
+                    ))
+                    .await;
+                if create.is_err()
+                    && !self
+                        .qdrant
+                        .collection_exists(name)
+                        .await
+                        .map_err(|_| Error::Unavailable)?
+                {
+                    return Err(Error::Unavailable);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    async fn vector(&self, input: &str) -> Result<Vec<f32>, Error> {
+        let vector = self.embedding.embed(input).await?;
+        if vector.len() != self.dimensions || vector.iter().any(|value| !value.is_finite()) {
+            return Err(Error::Upstream);
+        }
+        Ok(vector)
+    }
+
+    pub async fn index(
+        &self,
+        actor: Principal,
+        project_id: Uuid,
+        record: Record,
+    ) -> Result<Vec<Uuid>, Error> {
+        let project = self.store.project(actor, project_id).await?;
+        if record.text.trim().is_empty() || record.text.len() > 256_000 {
+            return Err(Error::Invalid(
+                "memory text must be between 1 and 256000 bytes",
+            ));
+        }
+        if record.path.as_deref().is_some_and(restricted_path) {
+            return Err(Error::Forbidden);
+        }
+        let mut source = json!(record.text);
+        st_core::redact(&mut source);
+        let source = source.as_str().ok_or(Error::Unavailable)?;
+        let pieces = if matches!(record.collection, Collection::Code) {
+            chunks(
+                source,
+                record
+                    .language
+                    .as_deref()
+                    .ok_or(Error::Invalid("language required for source"))?,
+            )?
+        } else {
+            chunk_text(source)
+        };
+        let mut ids = Vec::with_capacity(pieces.len());
+        for (line, text) in pieces {
+            let mut content =
+                json!({"text":text,"path":record.path,"language":record.language,"line":line});
+            st_core::redact(&mut content);
+            let excerpt = content["text"].as_str().ok_or(Error::Unavailable)?;
+            let hash = st_core::canonical_hash(&content);
+            let id = self
+                .store
+                .put_memory(actor, &project, record.collection.kind(), &hash, &content)
+                .await?;
+            let vector = self.vector(excerpt).await?;
+            let payload = [
+                ("org_id", actor.org_id.to_string().into()),
+                ("team_id", project.team_id.to_string().into()),
+                ("project_id", project.id.to_string().into()),
+                ("commit_sha", project.current_commit.clone().into()),
+                ("timestamp", Utc::now().to_rfc3339().into()),
+                ("access_scope", "project".into()),
+            ];
+            self.qdrant
+                .upsert_points(
+                    UpsertPointsBuilder::new(
+                        record.collection.name(),
+                        vec![PointStruct::new(id.to_string(), vector, payload)],
+                    )
+                    .wait(true),
+                )
+                .await
+                .map_err(|_| Error::Unavailable)?;
+            ids.push(id);
+        }
+        Ok(ids)
+    }
+
+    pub async fn search(
+        &self,
+        actor: Principal,
+        project_id: Uuid,
+        collection: Collection,
+        query: &str,
+        take: usize,
+    ) -> Result<Vec<Match>, Error> {
+        let project = self.store.project(actor, project_id).await?;
+        if query.trim().is_empty() || query.len() > 16_000 || !(1..=20).contains(&take) {
+            return Err(Error::Invalid("invalid search size"));
+        }
+        let mut clean = json!(query);
+        st_core::redact(&mut clean);
+        let query = clean.as_str().ok_or(Error::Unavailable)?;
+        let candidates = self.dense(actor, &project, collection, query).await?;
+        let lexical = self
+            .store
+            .lexical_memory(actor, &project, collection.kind(), query)
+            .await?;
+        let mut ranks = HashMap::<Uuid, f64>::new();
+        for ids in [candidates, lexical] {
+            for (rank, id) in ids.into_iter().enumerate() {
+                *ranks.entry(id).or_default() += 1.0 / (60.0 + rank as f64 + 1.0);
+            }
+        }
+        let mut ranks: Vec<_> = ranks.into_iter().collect();
+        ranks.sort_by(|(ida, a), (idb, b)| b.total_cmp(a).then_with(|| ida.cmp(idb)));
+        let ids: Vec<_> = ranks.iter().map(|entry| entry.0).collect();
+        let rows = self
+            .store
+            .read_memory(actor, &project, collection.kind(), &ids)
+            .await?;
+        let mut rows: HashMap<_, _> = rows.into_iter().collect();
+        Ok(ranks
+            .into_iter()
+            .filter_map(|(id, score)| {
+                let record = rows.remove(&id)?;
+                Some(Match {
+                    id,
+                    score,
+                    commit: project.current_commit.clone(),
+                    text: record["text"].as_str()?.to_owned(),
+                    path: record["path"].as_str().map(str::to_owned),
+                })
+            })
+            .take(take)
+            .collect())
+    }
+
+    async fn dense(
+        &self,
+        actor: Principal,
+        project: &Project,
+        collection: Collection,
+        query: &str,
+    ) -> Result<Vec<Uuid>, Error> {
+        let vector = self.vector(query).await?;
+        let filter = Filter::must([
+            Condition::matches("org_id", actor.org_id.to_string()),
+            Condition::matches("team_id", project.team_id.to_string()),
+            Condition::matches("project_id", project.id.to_string()),
+            Condition::matches("commit_sha", project.current_commit.clone()),
+            Condition::matches("access_scope", "project".to_string()),
+        ]);
+        let response = self
+            .qdrant
+            .query(
+                QueryPointsBuilder::new(collection.name())
+                    .query(vector)
+                    .filter(filter)
+                    .limit(40),
+            )
+            .await
+            .map_err(|_| Error::Unavailable)?;
+        Ok(response
+            .result
+            .into_iter()
+            .filter_map(|point| match point.id?.point_id_options? {
+                point_id::PointIdOptions::Uuid(id) => Uuid::parse_str(&id).ok(),
+                point_id::PointIdOptions::Num(_) => None,
+            })
+            .collect())
+    }
+}
+
+fn restricted_path(path: &str) -> bool {
+    let mut parts = path.split(['/', '\\']);
+    parts.any(|piece| {
+        piece.is_empty()
+            || piece == ".."
+            || piece == ".git"
+            || piece.starts_with(".env")
+            || piece.ends_with(".pem")
+            || piece.ends_with(".key")
+    })
+}
+
+fn chunk_text(source: &str) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut start_line = 1;
+    for (offset, _) in source.char_indices() {
+        if offset - start >= 4000 {
+            let piece = &source[start..offset];
+            out.push((start_line, piece.to_owned()));
+            start_line += piece.bytes().filter(|byte| *byte == b'\n').count();
+            start = offset;
+        }
+    }
+    if start < source.len() {
+        out.push((start_line, source[start..].to_owned()));
+    }
+    out
+}
+
+fn chunks(source: &str, language: &str) -> Result<Vec<(usize, String)>, Error> {
+    let grammar = match language {
+        "rust" => tree_sitter_rust::LANGUAGE,
+        "java" => tree_sitter_java::LANGUAGE,
+        "typescript" => tree_sitter_typescript::LANGUAGE_TYPESCRIPT,
+        "tsx" => tree_sitter_typescript::LANGUAGE_TSX,
+        "python" => tree_sitter_python::LANGUAGE,
+        _ => return Err(Error::Invalid("unsupported source language")),
+    };
+    let mut parser = Parser::new();
+    parser
+        .set_language(&grammar.into())
+        .map_err(|_| Error::Unavailable)?;
+    let tree = parser
+        .parse(source, None)
+        .ok_or(Error::Invalid("source could not be parsed"))?;
+    let mut parts = Vec::new();
+    let mut cursor = tree.root_node().walk();
+    for node in tree.root_node().named_children(&mut cursor) {
+        add_symbol(node, source, &mut parts);
+    }
+    if parts.is_empty() {
+        parts = chunk_text(source);
+    }
+    Ok(parts)
+}
+
+fn add_symbol(node: Node<'_>, source: &str, chunks: &mut Vec<(usize, String)>) {
+    let Some(text) = source.get(node.byte_range()) else {
+        return;
+    };
+    let start = node.start_position().row;
+    chunks.extend(
+        chunk_text(text)
+            .into_iter()
+            .map(|(line, text)| (line + start, text)),
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn partitions_symbols_and_caps_utf8_chunks() {
+        let input = "fn first() {}\nfn second() {}";
+        let parts = chunks(input, "rust").expect("Rust grammar");
+        assert_eq!(
+            parts,
+            vec![(1, "fn first() {}".into()), (2, "fn second() {}".into())]
+        );
+        let unicode = "☀".repeat(2000);
+        assert_eq!(
+            chunk_text(&unicode)
+                .into_iter()
+                .map(|(_, text)| text)
+                .collect::<String>(),
+            unicode
+        );
+        assert!(restricted_path("src/../secret"));
+    }
+}

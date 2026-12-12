@@ -1,0 +1,13 @@
+[package]
+name = "st-worker"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+redis.workspace = true
+st-sandbox.workspace = true
+st-telemetry.workspace = true
+st-store.workspace = true
+tokio.workspace = true
+tracing.workspace = true

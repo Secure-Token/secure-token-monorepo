@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ExecutionTask",
+  "type": "object",
+  "required": ["task_id", "operation", "payload"],
+  "properties": {
+    "task_id": { "type": "string", "minLength": 1 },
+    "operation": { "type": "string", "minLength": 1 },
+    "payload": { "type": "object" },
+    "dry_run": { "type": "boolean", "default": false }
+  },
+  "additionalProperties": false
+}

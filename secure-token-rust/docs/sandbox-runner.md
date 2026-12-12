@@ -1,0 +1,7 @@
+# External sandbox runner contract
+
+The API accepts a snapshot job for a project member's covered request at `POST /api/requests/{id}/snapshot-jobs`. Use full `before` and `after` commit SHAs and a platform-approved `profile` name. The job identifies the organization and project by stored UUID. Runners resolve these to an authorized repository using their own configuration. Arbitrary repository URLs or shell commands are absent from the job.
+
+The worker sends a JSON `SandboxSpec` to the configured HTTPS endpoint with its service bearer credential and the request UUID as an idempotency key. The executor returns JSON with `pre` and `post` fields matching the Rust `SnapshotV1` schema. Both must use the same immutable environment and workload hashes. The commits must exactly match the job.
+
+Use an isolated gVisor runtime, Firecracker microVM, or equivalent trusted worker in a separate environment. Give it scoped access to the requested repository, pinned executables and dependencies, short time and resource limits, no platform credentials inside the workload, and restricted networking. Return build status, measured tests, redacted log signatures, changed paths and any available CPU, memory and latency metrics. Keep comparisons tied to the exact image, workload and repository state. The Rust worker uses a lease and retries with the same key. A terminal runner failure leaves the claim eligible for evidence review.

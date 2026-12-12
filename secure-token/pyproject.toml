@@ -1,0 +1,54 @@
+[project]
+name = "secure-token-workflow"
+version = "1.0.0"
+requires-python = ">=3.11"
+# Kept in step with requirements.txt (runtime) and requirements-dev.txt (tooling).
+dependencies = [
+  "alembic>=1.20,<2",
+  "argon2-cffi>=25.1",
+  "cryptography>=51",
+  "fastapi>=0.165",
+  "httpx>=0.29,<1",
+  "jsonschema>=4.25,<5",
+  "psycopg[binary]>=3.3,<4",
+  "pydantic>=2.14,<3",
+  "pypdf>=5.0,<6",
+  "sqlalchemy>=2.1,<2.2",
+  "uvicorn>=0.55",
+]
+
+[project.optional-dependencies]
+dev = [
+  "bandit>=1.9",
+  "mypy>=2.4",
+  "pytest>=9.2",
+  "pytest-asyncio>=1.5",
+  "pytest-cov>=7.1",
+  "ruff>=0.17",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra -m 'not live'"
+pythonpath = ["."]
+asyncio_default_fixture_loop_scope = "function"
+# fixture repositories contain intentionally failing tests for the capability journeys
+norecursedirs = ["tests/fixtures", ".git", "node_modules", ".venv"]
+markers = ["live: needs a running local Ollama model (qwen3:4b); excluded unless -m live",
+           "org_rules: keep the production rule that only the organization owner creates projects"]
+
+[tool.coverage.run]
+source = ["src"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
+
+[tool.ruff]
+target-version = "py311"
+# fixture repositories stand in for users' code; the benchmark's bug anchors depend on their exact text
+extend-exclude = ["tests/fixtures"]
+
+[tool.ruff.lint]
+ignore = ["B008", "TRY004"]

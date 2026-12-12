@@ -1,0 +1,114 @@
+@import "tailwindcss" source(none);
+@source "../src";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Secure-Token design system: dark "infrastructure console".
+ * Near-black graphite surfaces, phosphor-lime primary, amber warning accent.
+ * All colors oklch. Fonts: Space Grotesk (display/body), JetBrains Mono (data).
+ */
+
+@theme inline {
+  --font-sans: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ring-offset-background: var(--background);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+:root {
+  --radius: 0.375rem;
+  --background: oklch(0.155 0.008 150);
+  --foreground: oklch(0.93 0.01 140);
+  --card: oklch(0.195 0.01 150);
+  --card-foreground: oklch(0.93 0.01 140);
+  --popover: oklch(0.2 0.01 150);
+  --popover-foreground: oklch(0.93 0.01 140);
+  --primary: oklch(0.88 0.2 128);
+  --primary-foreground: oklch(0.18 0.03 140);
+  --secondary: oklch(0.25 0.012 150);
+  --secondary-foreground: oklch(0.93 0.01 140);
+  --muted: oklch(0.23 0.01 150);
+  --muted-foreground: oklch(0.66 0.02 140);
+  --accent: oklch(0.27 0.02 140);
+  --accent-foreground: oklch(0.95 0.02 130);
+  --destructive: oklch(0.65 0.21 25);
+  --destructive-foreground: oklch(0.98 0 0);
+  --warning: oklch(0.8 0.16 75);
+  --success: oklch(0.8 0.18 150);
+  --border: oklch(0.3 0.012 150);
+  --input: oklch(0.3 0.012 150);
+  --ring: oklch(0.88 0.2 128);
+  --chart-1: oklch(0.88 0.2 128);
+  --chart-2: oklch(0.8 0.16 75);
+  --chart-3: oklch(0.7 0.12 200);
+  --chart-4: oklch(0.7 0.18 300);
+  --chart-5: oklch(0.65 0.21 25);
+  --sidebar: oklch(0.135 0.008 150);
+  --sidebar-foreground: oklch(0.85 0.01 140);
+  --sidebar-primary: oklch(0.88 0.2 128);
+  --sidebar-primary-foreground: oklch(0.18 0.03 140);
+  --sidebar-accent: oklch(0.22 0.015 145);
+  --sidebar-accent-foreground: oklch(0.95 0.02 130);
+  --sidebar-border: oklch(0.27 0.012 150);
+  --sidebar-ring: oklch(0.88 0.2 128);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+  html {
+    color-scheme: dark;
+  }
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+  }
+}
+
+@utility grid-bg {
+  background-image:
+    linear-gradient(to right, oklch(0.3 0.012 150 / 0.35) 1px, transparent 1px),
+    linear-gradient(to bottom, oklch(0.3 0.012 150 / 0.35) 1px, transparent 1px);
+  background-size: 40px 40px;
+}

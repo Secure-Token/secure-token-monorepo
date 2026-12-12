@@ -1,0 +1,20 @@
+[package]
+name = "st-memory"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+qdrant-client = { version = "1.16", default-features = false, features = ["serde"] }
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+st-core.workspace = true
+st-store.workspace = true
+tree-sitter = "0.25"
+tree-sitter-java = "0.23"
+tree-sitter-python = "0.23"
+tree-sitter-rust = "0.24"
+tree-sitter-typescript = "0.23"
+uuid.workspace = true

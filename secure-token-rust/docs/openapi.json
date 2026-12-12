@@ -1,0 +1,1144 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Secure-Token Gateway",
+    "version": "0.1.0"
+  },
+  "security": [
+    {
+      "VirtualKey": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "VirtualKey": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "OAuthBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Access token issued by the configured identity provider."
+      }
+    }
+  },
+  "paths": {
+    "/health/live": {
+      "get": {
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        }
+      }
+    },
+    "/v1/chat/completions": {
+      "post": {
+        "parameters": [
+          {
+            "name": "x-session-id",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-team-id",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-project-id",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-team-memory",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-contract-id",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-contract-version",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "summary": "Generate or stream an OpenAI-format completion"
+      }
+    },
+    "/v1/completions": {
+      "post": {
+        "parameters": [
+          {
+            "name": "x-session-id",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-team-id",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-project-id",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-team-memory",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-contract-id",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-contract-version",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        }
+      }
+    },
+    "/v1/messages": {
+      "post": {
+        "parameters": [
+          {
+            "name": "x-session-id",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-team-id",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-project-id",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-team-memory",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-contract-id",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-contract-version",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "summary": "Generate or stream an Anthropic-format message"
+      }
+    },
+    "/v1/models": {
+      "get": {
+        "parameters": [
+          {
+            "name": "x-session-id",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-team-id",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-project-id",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-team-memory",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-contract-id",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-contract-version",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "summary": "List enabled organization model aliases"
+      }
+    },
+    "/api/keys": {
+      "post": {
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/keys/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/admin/members": {
+      "post": {
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/admin/models": {
+      "post": {
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/admin/audit/verify": {
+      "get": {
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/projects": {
+      "post": {
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project}/members/{user}": {
+      "put": {
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project}/commit": {
+      "put": {
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/contracts": {
+      "post": {
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/contracts/{id}/{version}/approve": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/requests/{id}/accept": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/requests/{request}/snapshots/{kind}": {
+      "put": {
+        "parameters": [
+          {
+            "name": "request",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/claims": {
+      "get": {
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      },
+      "post": {
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "summary": "Submit a claim against a covered request",
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/claims/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/claims/{id}/review": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "summary": "Record an independent reviewer decision and settle approved credits",
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/claims/{id}/appeal": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/usage": {
+      "get": {
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "204": {
+            "description": "Successful response without a body"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/admin/members/{user}/identity": {
+      "put": {
+        "parameters": [
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result"
+          },
+          "202": {
+            "description": "Job accepted"
+          },
+          "204": {
+            "description": "Operation completed"
+          },
+          "default": {
+            "description": "Operation failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/admin/audit/export": {
+      "post": {
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Result"
+          },
+          "202": {
+            "description": "Job accepted"
+          },
+          "204": {
+            "description": "Operation completed"
+          },
+          "default": {
+            "description": "Operation failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/requests/{id}/snapshot-jobs": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result"
+          },
+          "202": {
+            "description": "Job accepted"
+          },
+          "204": {
+            "description": "Operation completed"
+          },
+          "default": {
+            "description": "Operation failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/requests/{request}/artifacts/{kind}": {
+      "put": {
+        "parameters": [
+          {
+            "name": "request",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result"
+          },
+          "202": {
+            "description": "Job accepted"
+          },
+          "204": {
+            "description": "Operation completed"
+          },
+          "default": {
+            "description": "Operation failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/sessions/{session}/resume": {
+      "post": {
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result"
+          },
+          "202": {
+            "description": "Job accepted"
+          },
+          "204": {
+            "description": "Operation completed"
+          },
+          "default": {
+            "description": "Operation failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project}/memory": {
+      "post": {
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result"
+          },
+          "202": {
+            "description": "Job accepted"
+          },
+          "204": {
+            "description": "Operation completed"
+          },
+          "default": {
+            "description": "Operation failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project}/memory/search": {
+      "post": {
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result"
+          },
+          "202": {
+            "description": "Job accepted"
+          },
+          "204": {
+            "description": "Operation completed"
+          },
+          "default": {
+            "description": "Operation failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ]
+      }
+    },
+    "/api/analytics": {
+      "get": {
+        "summary": "Read daily token spend, claim quality and authorized reserve health",
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Analytics for the authorized account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "spend",
+                    "quality",
+                    "reserve_health"
+                  ],
+                  "properties": {
+                    "spend": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "quality": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "reserve_health": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or revoked credential"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        }
+      }
+    }
+  }
+}

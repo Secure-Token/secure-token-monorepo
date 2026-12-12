@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: secure-token-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: secure-token-api}
+  template:
+    metadata:
+      labels: {app: secure-token-api}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: api
+          image: ghcr.io/replace-owner/secure-token-api:replace-tag
+          envFrom:
+            - secretRef: {name: secure-token-api-env}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /health/ready, port: http}
+          livenessProbe:
+            httpGet: {path: /health/live, port: http}
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: secure-token-api
+spec:
+  selector: {app: secure-token-api}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: secure-token-worker
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: secure-token-worker}
+  template:
+    metadata:
+      labels: {app: secure-token-worker}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: worker
+          image: ghcr.io/replace-owner/secure-token-worker:replace-tag
+          envFrom:
+            - secretRef: {name: secure-token-worker-env}
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi}
