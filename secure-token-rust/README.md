@@ -6,6 +6,8 @@ Secure-Token proxies requests to registered open-weight model servers, meters us
 
 Copy `.env.example` to `.env`, choose a local PostgreSQL password, and run `docker compose up --build`. Local Compose binds the console and gateway on `http://127.0.0.1:8080`.
 
+See the [Windows pilot runbook](docs/windows-pilot.md) for the laptop deployment and VS Code setup.
+
 Create the first organization with `docker compose exec api st-cli bootstrap --organization "Development"`. The command emits an organization ID, user ID, and a developer key once. Hold the key in a secret store or session environment. It grants that user organization admin access. Funding in this environment consists of simulated units.
 
 Set `ST_MODEL_ORIGINS` to a JSON map from approved server origins to an environment secret name or `null`, for example `{"http://host.docker.internal:11434":null}` for a private local model adapter. Set a named secret as an environment injection for the API when an origin requires one. Register the server via `POST /api/admin/models` with its exact upstream model ID, alias, approved origin plus `/v1`, model quality and priority. OpenAI and Anthropic compatibility endpoints are mounted under both `/v1` and `/api/public/v1`.

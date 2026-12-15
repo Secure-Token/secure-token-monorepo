@@ -356,12 +356,31 @@
     "/api/admin/members": {
       "post": {
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["id", "role"],
+                "properties": {
+                  "id": {"type": "string", "format": "uuid"},
+                  "role": {"type": "string", "enum": ["developer", "reviewer", "org_admin"]},
+                  "initial_wallet": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0,
+                    "default": 0,
+                    "description": "Simulated token credits funded at member creation."
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
-          "200": {
-            "description": "Successful response"
-          },
-          "204": {
-            "description": "Successful response without a body"
+          "201": {
+            "description": "Member and simulated wallet created"
           },
           "default": {
             "description": "Request failed"

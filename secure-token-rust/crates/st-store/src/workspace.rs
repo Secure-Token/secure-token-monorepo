@@ -258,9 +258,18 @@ impl Store {
         ))
     }
 
-    pub async fn add_member(&self, actor: Principal, user: Uuid, role: Role) -> Result<(), Error> {
+    pub async fn add_member(
+        &self,
+        actor: Principal,
+        user: Uuid,
+        role: Role,
+        initial_wallet: i64,
+    ) -> Result<(), Error> {
         if actor.role != Role::OrgAdmin {
             return Err(Error::Forbidden);
+        }
+        if initial_wallet < 0 {
+            return Err(Error::Invalid("initial wallet must be nonnegative"));
         }
         let mut tx = self.0.begin().await.map_err(database_error)?;
         let role = match role {
@@ -275,13 +284,26 @@ impl Store {
             .execute(&mut *tx)
             .await
             .map_err(database_error)?;
+        let wallet = Uuid::new_v4();
         sqlx::query("INSERT INTO accounts (org_id,id,owner_id,kind) VALUES ($1,$2,$3,'wallet')")
             .bind(actor.org_id)
-            .bind(Uuid::new_v4())
+            .bind(wallet)
             .bind(user)
             .execute(&mut *tx)
             .await
             .map_err(database_error)?;
+        if initial_wallet > 0 {
+            let funding = account(&mut tx, actor.org_id, "funding", None).await?;
+            transfer(
+                &mut tx,
+                actor.org_id,
+                &format!("member:{user}:wallet"),
+                funding.id,
+                wallet,
+                initial_wallet,
+            )
+            .await?;
+        }
         audit(
             &mut tx,
             actor.org_id,

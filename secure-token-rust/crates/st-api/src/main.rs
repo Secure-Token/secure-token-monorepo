@@ -198,6 +198,8 @@ async fn revoke_key(
 struct MemberRequest {
     id: Uuid,
     role: Role,
+    #[serde(default)]
+    initial_wallet: i64,
 }
 
 async fn add_member(
@@ -206,7 +208,10 @@ async fn add_member(
     Json(body): Json<MemberRequest>,
 ) -> Result<StatusCode, ApiError> {
     let actor = state.actor(&headers).await?;
-    state.store.add_member(actor, body.id, body.role).await?;
+    state
+        .store
+        .add_member(actor, body.id, body.role, body.initial_wallet)
+        .await?;
     Ok(StatusCode::CREATED)
 }
 
