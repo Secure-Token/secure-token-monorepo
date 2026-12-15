@@ -10,3 +10,5 @@ This repository brings the Rust implementation and both legacy Secure-Token proj
 | [report](report/SECURE_TOKEN_ANALYSIS.md) | Integration analysis and requirements traceability |
 
 The Rust workspace is the current integration track. Its README covers setup, verification, and remaining Phase 3 work.
+
+Read the [engineering handbook](secure-token-rust/docs/handbook/README.md) for architecture, API, evidence, memory, claims, deployment, and verification. The [Secure-Token skills catalog](docs/skills.md) links reusable instructions for working on each feature.
