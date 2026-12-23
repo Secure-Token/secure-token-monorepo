@@ -113,6 +113,13 @@ async fn main() -> anyhow::Result<()> {
         .await
         .context("could not reach gateway")?;
     let status = response.status();
+    if let Some(n) = response
+        .headers()
+        .get("x-estimated-input-tokens-saved")
+        .and_then(|v| v.to_str().ok())
+    {
+        eprintln!("Estimated input tokens saved: {n}");
+    }
     if let Some(id) = response
         .headers()
         .get("x-request-id")
