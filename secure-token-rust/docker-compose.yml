@@ -36,6 +36,8 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-secure_token}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB:-secure_token}
       REDIS_URL: redis://redis/
       ST_MODEL_ORIGINS: ${ST_MODEL_ORIGINS:-}
+      MODEL_KEY_HOSTED: ${MODEL_KEY_HOSTED:-}
+      ST_EMBED_KEY: ${ST_EMBED_KEY:-}
       ST_QDRANT_URL: ${ST_QDRANT_URL:-}
       ST_EMBED_URL: ${ST_EMBED_URL:-}
       ST_EMBED_MODEL: ${ST_EMBED_MODEL:-}
