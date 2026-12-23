@@ -23,6 +23,19 @@
   .chart div { display: grid; grid-template-columns: 6rem minmax(6rem,1fr) 5rem; gap: .65rem; align-items: center }
   meter { width: 100% }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #17243a; padding: .7rem }
+  #work {padding:1.4rem; border:1px solid #3a546f; border-radius:1rem; background:#111d30}
+  #work h2 {margin-top:0}
+  #work summary {cursor:pointer; color:#9edfce; font-weight:bold}
+  #work label, #work details, #work button {margin:.8rem 0}
+  #work input:not([type=checkbox]), #work select, #work textarea {box-sizing:border-box;width:100%;font:inherit;background:#17243a;border:1px solid #567188;padding:.65rem;border-radius:.5rem}
+  #work .row {display:flex;flex-wrap:wrap;gap:.8rem;align-items:end}
+  #work .row label {flex:1 1 10rem}
+  #work .consent {display:flex;align-items:center}
+  #work input[type=checkbox] {width:1.2rem;height:1.2rem}
+  #work #stateLine {color:#9edfce;line-height:2}
+  #work pre {max-height:24rem;overflow:auto;line-height:1.5}
+  #work button:disabled {opacity:.6}
+  #notice {color:#ffcb8b}
 </style>
 <main>
   <h1>Secure-Token</h1>
@@ -32,6 +45,55 @@
     <button>Refresh</button>
   </form>
   <p id="status" role="status"></p>
+  <section id="work">
+    <h2>Agent workspace</h2>
+    <p>Start with a project and its approved requirements. Share the task ID with a different project member who has the reviewer role.</p>
+    <details>
+      <summary>Create a task</summary>
+      <label>Project ID<input id="scope"></label>
+      <label>Requirements<textarea id="goal" rows="3"></textarea></label>
+      <label>Acceptance criteria, one per line<textarea id="criteria" rows="3"></textarea></label>
+      <div class="row"><label>Generation token limit<input type="number" id="budget" value="12000" min="1"></label>
+      <label>Optional generation cost cap (micro-units)<input type="number" id="costCap" min="1"></label>
+      <label>Attempt limit<input id="attempts" type="number" value="3" min="1" max="12"></label></div>
+      <button id="draft">Review contract</button>
+      <pre id="preview" hidden></pre>
+      <button id="approve" hidden>Approve contract and create task</button>
+    </details>
+    <div class="row"><label>Task ID<input id="taskId"></label><button id="load">Open or refresh</button></div>
+    <p role="status" id="notice"></p>
+    <div id="active" hidden>
+      <div id="stateLine"></div>
+      <meter id="usageMeter" min="0" max="1" value="0"></meter>
+      <h3 id="taskTitle"></h3><ol id="targets"></ol>
+      <pre id="result"></pre>
+      <details><summary>Usage, retrieved records and verification</summary><pre id="trace"></pre></details>
+      <div id="dispatch" hidden>
+        <div class="row" id="reuseRow"><label>Own accepted task ID with matching contract<input id="sourceTask"></label><button id="reuse">Reuse for verification</button></div>
+        <div class="row">
+          <label>Agent<select id="agent"><option>engineer</option><option>planner</option><option>analyst</option></select></label>
+          <label>Hosted alias<input id="alias" value="auto"></label>
+          <label>Maximum output tokens<input type="number" id="output" value="1024"></label>
+          <label>Memory bytes (0 disables)<input type="number" id="memoryBytes" value="4096"></label>
+        </div>
+        <p>Running sends the approved task, any prior draft, feedback and selected context to the configured services. Provider fees may apply.</p>
+        <button id="runAgent">Run agent</button>
+      </div>
+      <div id="verification" hidden>
+        <h3>Independent verification</h3>
+        <div id="verdicts"></div>
+        <label>Evidence and any necessary repairs<textarea id="proof" rows="3"></textarea></label>
+        <button id="verify">Submit evidence as reviewer</button>
+      </div>
+      <div id="decision" hidden>
+        <h3>Requester decision</h3>
+        <label>Reason or requested changes<textarea id="explain"></textarea></label>
+        <label>Optional team note. Only this text and its provenance will be indexed.<textarea id="note"></textarea></label>
+        <label class="consent"><input id="consent" type="checkbox"> Publish this note to project memory on acceptance</label>
+        <div class="row"><button id="accept">Accept</button><button id="revise">Request revision</button><button id="reject">Reject</button></div>
+      </div>
+    </div>
+  </section>
   <dl id="stats"></dl>
   <h2>Token spend</h2>
   <div id="trend" class="chart"></div>
@@ -142,6 +204,94 @@
     } catch (error) {
       message.textContent = error.message;
     }
+  });
+  const byId = id => document.getElementById(id);
+  const field = id => byId(id).value.trim();
+  let task, draft;
+  async function taskApi(path, body, method) {
+    const response = await fetch('/api/' + path, {
+      method: method || (body ? 'POST' : 'GET'), cache: 'no-store',
+      headers: {...keyHeaders(), 'Content-Type':'application/json'},
+      body: body ? JSON.stringify(body) : undefined
+    });
+    const raw = await response.text();
+    let data;
+    try { data = JSON.parse(raw); } catch { data = null; }
+    if (!response.ok) throw new Error(data?.error?.message || raw || 'Request failed ' + response.status);
+    return data;
+  }
+  function action(id, fn) {
+    byId(id).onclick = async () => {
+      const buttons = document.querySelectorAll('#work button');
+      buttons.forEach(b => b.disabled = true);
+      byId('notice').textContent = 'Working…';
+      try { await fn(); byId('notice').textContent = ''; }
+      catch (e) { byId('notice').textContent = e.message; }
+      finally { buttons.forEach(b => b.disabled = false); }
+    };
+  }
+  function renderTask(t) {
+    task = t;
+    byId('taskId').value = t.id;
+    byId('active').hidden = false;
+    byId('taskTitle').textContent = t.requirements;
+    byId('stateLine').textContent = [t.state, t.spent+' / '+t.token_limit+' tokens',t.cost_micro+' / '+(t.cost_limit_micro??'uncapped')+' micro-units', 'Attempt '+t.version+' of '+t.max_attempts, 'Memory '+t.publication].join('   ·   ');
+    byId('usageMeter').value = Math.min(1,t.spent/t.token_limit);
+    byId('result').textContent = t.artifact || 'No draft yet.';
+    byId('trace').textContent = JSON.stringify({commit:t.commit, artifact_hash:t.artifact_hash, evidence:t.evidence, feedback:t.feedback, attempts:t.history, shared:t.note, records:t.memory_ids},null,2);
+    byId('targets').replaceChildren();
+    byId('verdicts').replaceChildren();
+    for (const criterion of t.criteria) {
+      write(byId('targets'),'li',criterion);
+      const label = write(byId('verdicts'),'label',criterion);
+      const select = document.createElement('select');
+      select.add(new Option('Select outcome',''));
+      select.add(new Option('Pass','pass'));
+      select.add(new Option('Fail','fail'));
+      label.append(select);
+    }
+    byId('dispatch').hidden = !['ready','revision'].includes(t.state);
+    byId('reuseRow').style.display = t.state==='ready'?'flex':'none';
+    byId('verification').hidden = t.state !== 'verify';
+    byId('decision').hidden = t.state !== 'review';
+    for (const id of ['proof','note','explain']) byId(id).value = '';
+    byId('consent').checked = false;
+    byId('revise').hidden = t.version >= t.max_attempts;
+  }
+  byId('taskId').oninput = () => { task = null; byId('active').hidden = true; };
+  byId('secret').addEventListener('input', () => {
+    task = draft = null;
+    for (const id of ['active','preview','approve']) byId(id).hidden = true;
+  });
+  action('draft',async () => {
+    draft = await taskApi('contracts',{project_id:field('scope'),requirements:field('goal'),criteria:field('criteria').split('\n').filter(Boolean)});
+    byId('preview').textContent = JSON.stringify(draft,null,2);
+    byId('preview').hidden = byId('approve').hidden = false;
+  });
+  action('approve',async () => {
+    const d = draft;
+    await taskApi('contracts/'+d.id+'/'+d.version+'/approve',{hash:d.body_hash});
+    renderTask(await taskApi('tasks',{project_id:d.project_id,contract_id:d.id,contract_version:d.version, token_limit:+field('budget'),cost_limit_micro:field('costCap')?+field('costCap'):null,max_attempts:+field('attempts')}));
+    byId('approve').hidden = true;
+    byId('work').querySelector('details').open = false;
+  });
+  action('load',async () => renderTask(await taskApi('tasks/'+encodeURIComponent(field('taskId')))));
+  action('reuse',()=>update('reuse',{source_id:field('sourceTask')}));
+  async function update(name, fields) {
+    const current = task;
+    const t = await taskApi('tasks/'+current.id+'/'+name,{version:current.version,artifact_hash:current.artifact_hash,...fields});
+    if (task === current) renderTask(t);
+  }
+  action('runAgent',()=>update('run',{agent:field('agent'),model:field('alias'),max_tokens:+field('output'),memory_bytes:+field('memoryBytes')}));
+  action('verify',()=>{
+    const checks = [...document.querySelectorAll('#verdicts select')].map(s=>s.value);
+    if(checks.includes('')) throw new Error('Select a verdict for every criterion.');
+    return update('verify',{checks:checks.map(x=>x==='pass'),evidence:field('proof')});
+  });
+  for(const decision of ['accept','revise','reject']) action(decision,()=>{
+    const share = byId('consent').checked;
+    if(share && decision!=='accept') throw new Error('Clear sharing consent before requesting changes or rejecting.');
+    return update('decide',{decision,reason:field('explain'),share_note:share?field('note'):null});
   });
 </script>
 </html>
