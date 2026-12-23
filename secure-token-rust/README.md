@@ -1,5 +1,17 @@
 # Secure-Token Rust workspace
 
+## Default input compression
+
+The Windows check script and Linux API image package [RTK OSS 1.4.0](https://github.com/rtk-ai/rtk/releases/tag/v1.4.0) alongside the API. For a manual Windows x64 Cargo build, run `./scripts/install_rtk.ps1` (add `-ProfileName release` for release builds). Keep the helper and its Apache license with the API executable. Cargo alone builds the fallback without downloading binaries.
+
+All aliases share a gateway pass before reservation and dispatch, including streamed requests. Tool results of at least 256 bytes go through RTK pipe with command detection or automatic filtering. Valid JSON objects and arrays, user prompts, tool arguments and approved requirements are preserved. Summaries are lossy. Keep original tool logs for exact inspection. The gateway never executes command strings. Four concurrent filters and a 750 ms request deadline limit work. Without the helper, repeated adjacent lines can still be collapsed. A timeout leaves unfinished results intact.
+
+The CLI and `X-Estimated-Input-Tokens-Saved` response header show the approximate reduction after memory insertion (serialized bytes divided by four). Provider usage remains authoritative. A short or plain prompt can save zero tokens.
+
+When project memory is configured, chat and tasks select current-commit records under a default 4096-byte serialized record budget, excluding duplicate text from the same path. Tasks can override this with `memory_bytes` including zero. The embedding provider, Qdrant and authorized project scope are required for retrieval. Sharing and response reuse remain opt-in. No global shell hooks, hosted RTK services or BUSL pipeline engine are installed.
+
+Start with the [agent workspace and hosted deployment guide](docs/agent-workspace.md). The console now supports versioned artifacts, independent criterion review, requester feedback, cost limits and opt-in team publication. The no-charge integration suite uses HTTP fixtures.
+
 Secure-Token proxies requests to registered open-weight model servers, meters usage, and supports contract-bound claims on a simulated token reserve. This workspace stages the Rust migration beside the original Python and TypeScript projects.
 
 ## Local development
