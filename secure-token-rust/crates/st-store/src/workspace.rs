@@ -680,7 +680,7 @@ impl Store {
         ids: &[Uuid],
     ) -> Result<Vec<(Uuid, Value)>, Error> {
         let rows: Vec<(Uuid, Json<Value>)> = sqlx::query_as(
-            "SELECT r.id,r.content FROM memory_records r
+            "SELECT r.id,r.content FROM searchable_project_memory r
           JOIN projects p ON (r.org_id,r.project_id,r.commit_sha)=(p.org_id,p.id,p.current_commit)
           JOIN project_members m ON (p.org_id,p.id)=(m.org_id,m.project_id)
           WHERE r.org_id=$1 AND r.project_id=$2 AND m.user_id=$3 AND r.commit_sha=$4 AND r.kind=$5
@@ -705,7 +705,7 @@ impl Store {
         kind: &str,
         query: &str,
     ) -> Result<Vec<Uuid>, Error> {
-        sqlx::query_scalar("SELECT r.id FROM memory_records r
+        sqlx::query_scalar("SELECT r.id FROM searchable_project_memory r
           JOIN projects p ON (r.org_id,r.project_id,r.commit_sha)=(p.org_id,p.id,p.current_commit)
           JOIN project_members m ON (p.org_id,p.id)=(m.org_id,m.project_id)
           WHERE r.org_id=$1 AND r.project_id=$2 AND m.user_id=$3 AND r.commit_sha=$4 AND r.kind=$5
