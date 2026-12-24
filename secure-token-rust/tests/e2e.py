@@ -99,6 +99,8 @@ def scenario(base, admin, upstream, check_memory):
     request = {"model": "test", "max_tokens": 64, "messages": [{"role": "user", "content": "test output"}]}
     scope = {"x-team-id": team, "x-project-id": project["id"],
              "x-contract-id": draft["id"], "x-contract-version": "1", "x-session-id": "verification"}
+    # Allocate the second key before the first key reaches its rolling limit.
+    supplemental, _ = call(base, admin, "/api/keys", {})
     measured = []
     for _ in range(5):
         start = time.perf_counter()
@@ -159,6 +161,7 @@ def scenario(base, admin, upstream, check_memory):
     cached, cache_headers = call(base, admin, "/v1/chat/completions", request, headers=memory_scope)
     assert cache_headers["x-team-memory"] == "hit"
     assert cached["usage"]["total_tokens"] == 0
+    admin = supplemental["key"]
     log = "compiling a dependency\n" * 80 + "error: missing export"
     history = request["messages"] + [
         {"role": "assistant", "tool_calls": [{"id": "t1", "type": "function",
@@ -181,8 +184,6 @@ def scenario(base, admin, upstream, check_memory):
               "estimated input tokens saved", metrics["x-estimated-input-tokens-saved"])
     print(f"Median added gateway latency across 5 loopback pairs: {statistics.median(measured):.2f} ms")
     if check_memory:
-        supplemental, _ = call(base, admin, "/api/keys", {})
-        admin = supplemental["key"]
         path = f"/api/projects/{project['id']}/memory"
         added, _ = call(base, admin, path,
                         {"collection": "code", "path": "src/lib.rs", "language": "rust",

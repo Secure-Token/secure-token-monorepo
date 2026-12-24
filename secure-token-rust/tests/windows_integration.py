@@ -78,6 +78,36 @@ def main():
                    ST_TEST_REDIS_URL=f"redis://127.0.0.1:{rd}/",
                    ST_TEST_QDRANT_URL=f"http://127.0.0.1:{grpc}")
         sp.run([sys.executable,"tests/e2e.py"],cwd=ROOT,check=True,env=env)
+
+        if mirror := os.environ.get("ST_TEST_GIT_MIRROR"):
+            def query(statement):
+                return sp.check_output(["psql","-X","-qAt","-v","ON_ERROR_STOP=1","-h","127.0.0.1",
+                    "-p",str(pg),"-U","tasktest","-d","postgres","-c",statement],env=env,text=True).strip()
+            projects=query("select org_id::text||'/'||(specification->>'project_id') from snapshot_jobs")
+            assert projects and "/" in projects
+            branch=sp.check_output(["git","--git-dir",mirror,"symbolic-ref","HEAD"],text=True).strip()
+            def revision(ref):
+                sha=sp.check_output(["git","--git-dir",mirror,"rev-parse","--verify",ref],text=True).strip()
+                assert len(sha)==40 and all(c in '0123456789abcdef' for c in sha)
+                return sha
+            before,after=revision('HEAD^'),revision('HEAD')
+            query("update snapshot_jobs set specification=specification||jsonb_build_object("
+                  f"'profile','git-metadata','before','{before}','after','{after}')")
+            runner=dict(env,ST_GIT_DIRECTORY=mirror,ST_GIT_PROJECTS=projects,ST_GIT_BRANCH=branch,
+                        DATABASE_URL=env['ST_TEST_DATABASE_URL'])
+            proc=sp.Popen([str(Path(env.get("ST_TEST_BIN", ROOT/"target/debug"))/"st-worker.exe")],env=runner)
+            stack.callback(stop,proc)
+            for _ in range(80):
+                state=query("select state from snapshot_jobs")
+                if state!="pending":
+                    break
+                time.sleep(.5)
+            assert state=="complete",state
+            rows=query("select kind||'/'||(payload->>'commit_sha') from execution_evidence "
+                       "join snapshot_jobs using(org_id,request_id)")
+            assert sorted(rows.splitlines())==["post/"+after,"pre/"+before]
+            print("PASS Git metadata capture on two real revisions")
+
         sql = """SELECT count(*),coalesce(sum(delta),0) FROM ledger_entries;
         SELECT state,publish_state,version,spent FROM agent_tasks ORDER BY spent DESC;
         SELECT count(*) FROM agent_tasks WHERE publish_state='published' AND cardinality(memory_ids)=1;"""
