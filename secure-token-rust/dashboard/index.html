@@ -63,6 +63,19 @@
     <div class="row"><label>Task ID<input id="taskId"></label><button id="load">Open or refresh</button></div>
     <p role="status" id="notice"></p>
     <div id="active" hidden>
+      <details>
+        <summary>Decision memory</summary>
+        <p>Read up to 40 notes for this project revision. Saving again replaces your note for this task and audience.</p>
+        <label>Search permitted decision notes<input id="noteQuery" maxlength="512"></label>
+        <button id="readNotes">Search notes</button>
+        <pre id="noteList"></pre>
+        <div id="writeNote">
+          <label>Audience<select id="audience"><option>individual</option><option>group</option><option>team</option></select></label>
+          <label>Feature group UUID (group only)<input id="groupId"></label>
+          <label>Decision summary<textarea id="summaryText"></textarea></label>
+          <button id="saveNote">Save for selected audience</button>
+        </div>
+      </details>
       <div id="stateLine"></div>
       <meter id="usageMeter" min="0" max="1" value="0"></meter>
       <h3 id="taskTitle"></h3><ol id="targets"></ol>
@@ -77,7 +90,10 @@
           <label>Memory bytes (0 disables)<input type="number" id="memoryBytes" value="4096"></label>
         </div>
         <p>Running sends the approved task, any prior draft, feedback and selected context to the configured services. Provider fees may apply.</p>
+        <label><input type="checkbox" id="useTeam"> Include team summaries in model requests</label>
         <button id="runAgent">Run agent</button>
+        <button id="coordinate">Plan, check and implement (3 calls)</button>
+        <pre id="progress" aria-live="polite"></pre>
       </div>
       <div id="verification" hidden>
         <h3>Independent verification</h3>
@@ -231,14 +247,21 @@
     };
   }
   function renderTask(t) {
+    byId('noteQuery').value = '';
+    byId('useTeam').checked = false;
+    byId('noteList').textContent = '';
+    byId('summaryText').value = byId('groupId').value = '';
+    byId('audience').value = 'individual';
+    byId('writeNote').hidden = t.state !== 'accepted';
     task = t;
     byId('taskId').value = t.id;
     byId('active').hidden = false;
     byId('taskTitle').textContent = t.requirements;
     byId('stateLine').textContent = [t.state, t.spent+' / '+t.token_limit+' tokens',t.cost_micro+' / '+(t.cost_limit_micro??'uncapped')+' micro-units', 'Attempt '+t.version+' of '+t.max_attempts, 'Memory '+t.publication].join('   ·   ');
+    if (t.evidence?.total) byId('stateLine').textContent += ' · Criteria passed '+t.evidence.passed+'/'+t.evidence.total;
     byId('usageMeter').value = Math.min(1,t.spent/t.token_limit);
     byId('result').textContent = t.artifact || 'No draft yet.';
-    byId('trace').textContent = JSON.stringify({commit:t.commit, artifact_hash:t.artifact_hash, evidence:t.evidence, feedback:t.feedback, attempts:t.history, shared:t.note, records:t.memory_ids},null,2);
+    byId('trace').textContent = JSON.stringify({commit:t.commit, snapshot:t.snapshot, artifact_hash:t.artifact_hash, evidence:t.evidence, feedback:t.feedback, attempts:t.history, shared:t.note, records:t.memory_ids},null,2);
     byId('targets').replaceChildren();
     byId('verdicts').replaceChildren();
     for (const criterion of t.criteria) {
@@ -250,6 +273,8 @@
       select.add(new Option('Fail','fail'));
       label.append(select);
     }
+    if (['verify','review'].includes(t.state) && t.review_until)
+      byId('stateLine').textContent += ' · Accept before '+new Date(t.review_until).toLocaleString();
     byId('dispatch').hidden = !['ready','revision'].includes(t.state);
     byId('reuseRow').style.display = t.state==='ready'?'flex':'none';
     byId('verification').hidden = t.state !== 'verify';
@@ -277,16 +302,62 @@
   });
   action('load',async () => renderTask(await taskApi('tasks/'+encodeURIComponent(field('taskId')))));
   action('reuse',()=>update('reuse',{source_id:field('sourceTask')}));
+  async function readNotes() {
+    const current = task;
+    const data = await taskApi('projects/'+current.project_id+'/decision-notes?q='+encodeURIComponent(field('noteQuery')));
+    if (current === task) byId('noteList').textContent = data.notes.map(n=>n.scope+' · '+(n.group_id||n.task)+'\n'+n.body).join('\n\n') || 'No current notes';
+  }
+  action('readNotes',readNotes);
+  action('saveNote',async ()=>{
+    const current = task, scope = field('audience');
+    await taskApi('tasks/'+current.id+'/decision-notes',{scope,artifact_hash:current.artifact_hash,
+      group_id:scope==='group'?field('groupId'):null,body:field('summaryText')});
+    if (current === task) {
+      byId('summaryText').value = '';
+      byId('audience').value = 'individual';
+      await readNotes();
+    }
+  });
   async function update(name, fields) {
     const current = task;
     const t = await taskApi('tasks/'+current.id+'/'+name,{version:current.version,artifact_hash:current.artifact_hash,...fields});
     if (task === current) renderTask(t);
   }
-  action('runAgent',()=>update('run',{agent:field('agent'),model:field('alias'),max_tokens:+field('output'),memory_bytes:+field('memoryBytes')}));
+  action('runAgent',()=>update('run',{team_notes:byId('useTeam').checked,agent:field('agent'),model:field('alias'),max_tokens:+field('output'),memory_bytes:+field('memoryBytes')}));
+  action('coordinate',async ()=>{
+    const current=task;
+    if(current.max_attempts-current.version<3) throw new Error('This sequence needs three available attempts.');
+    const path='/api/tasks/'+current.id+'/coordinate';
+    const log=byId('progress');
+    log.textContent='';
+    const response=await fetch(path,{method:'POST',headers:{...keyHeaders(),'Content-Type':'application/json'},
+      body:JSON.stringify({version:current.version,agent:'planner',model:field('alias'),max_tokens:+field('output'),
+        team_notes:byId('useTeam').checked,memory_bytes:+field('memoryBytes')})});
+    if(!response.ok) throw new Error('Unable to start coordination ('+response.status+'). Reload this task.');
+    const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let pending='';
+    while(true){
+      const {done,value}=await reader.read();
+      if(task!==current){await reader.cancel();return;}
+      if(done) break;
+      pending+=value;
+      const lines=pending.split('\n');
+      pending=lines.pop();
+      for(const line of lines){
+        if(!line.startsWith('data:')) continue;
+        const e=JSON.parse(line.slice(5));
+        log.textContent+=e.agent+' · '+e.phase+' · '+(e.state||e.status||'')+'\n';
+      }
+    }
+    if(task===current){
+      const latest=await taskApi('tasks/'+current.id);
+      if(task===current) renderTask(latest);
+    }
+  });
   action('verify',()=>{
     const checks = [...document.querySelectorAll('#verdicts select')].map(s=>s.value);
     if(checks.includes('')) throw new Error('Select a verdict for every criterion.');
-    return update('verify',{checks:checks.map(x=>x==='pass'),evidence:field('proof')});
+    return update('verify',{capture_after:task.snapshot?.after,checks:checks.map(x=>x==='pass'),evidence:field('proof')});
   });
   for(const decision of ['accept','revise','reject']) action(decision,()=>{
     const share = byId('consent').checked;

@@ -111,10 +111,24 @@ async fn compact(value: &mut Value, name: Option<&str>) {
         return;
     }
     let mut best = collapse(raw);
-    if let Some(output) = pipe(raw, name).await {
-        let output = output.trim_end();
-        if !output.is_empty() && output.len() < best.len() {
-            best = output.into();
+    // Preserve failures and the aggregate result even when the external helper is cold.
+    if name == Some("cargo-test") && raw.lines().any(|s| s.starts_with("test result:")) {
+        let filtered = raw
+            .lines()
+            .filter(|s| !(s.starts_with("test ") && s.ends_with(" ... ok")))
+            .collect::<Vec<_>>()
+            .join("\n");
+        if filtered.len() < best.len() {
+            best = filtered;
+        }
+    }
+    // Commit substantial in-process savings before spending the shared deadline on a subprocess.
+    if best.len() > raw.len() / 2 {
+        if let Some(output) = pipe(raw, name).await {
+            let output = output.trim_end();
+            if !output.is_empty() && output.len() < best.len() {
+                best = output.into();
+            }
         }
     }
     if best.len() < raw.len() {

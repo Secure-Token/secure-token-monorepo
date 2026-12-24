@@ -21,6 +21,28 @@ impl Store {
         request: Uuid,
         parameters: SnapshotRequest,
     ) -> Result<(), Error> {
+        self.enqueue(actor, request, parameters, None).await
+    }
+
+    pub async fn enqueue_task_snapshots(
+        &self,
+        actor: Principal,
+        request: Uuid,
+        parameters: SnapshotRequest,
+        task: Uuid,
+        version: i32,
+    ) -> Result<(), Error> {
+        self.enqueue(actor, request, parameters, Some((task, version)))
+            .await
+    }
+
+    async fn enqueue(
+        &self,
+        actor: Principal,
+        request: Uuid,
+        parameters: SnapshotRequest,
+        task: Option<(Uuid, i32)>,
+    ) -> Result<(), Error> {
         if !workspace::valid_commit(&parameters.before)
             || !workspace::valid_commit(&parameters.after)
             || parameters.profile.is_empty()
@@ -41,6 +63,35 @@ impl Store {
             .bind(actor.org_id).bind(request).bind(actor.user_id)
             .fetch_optional(&self.0).await.map_err(database_error)?.ok_or(Error::NotFound)?;
         self.project(actor, project).await?;
+        let mut tx = self.0.begin().await.map_err(database_error)?;
+        if let Some((id, version)) = task {
+            let state: Option<String> = sqlx::query_scalar(
+                "SELECT t.state FROM agent_tasks t JOIN projects p
+                ON (p.org_id,p.id,p.current_commit)=(t.org_id,t.project_id,t.commit_sha)
+                WHERE t.org_id=$1 AND t.id=$2 AND t.version=$3 AND t.owner_id=$4 AND t.project_id=$5
+                AND t.commit_sha=$6 AND t.history->-1->>'request_id'=$7 FOR UPDATE OF t",
+            )
+            .bind(actor.org_id)
+            .bind(id)
+            .bind(version)
+            .bind(actor.user_id)
+            .bind(project)
+            .bind(&parameters.before)
+            .bind(request.to_string())
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(database_error)?;
+            if state.as_deref() != Some("verify") {
+                return Err(Error::Conflict);
+            }
+            sqlx::query("UPDATE agent_tasks SET capture_after=$3 WHERE org_id=$1 AND id=$2")
+                .bind(actor.org_id)
+                .bind(id)
+                .bind(&parameters.after)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_error)?;
+        }
         let job = SandboxSpec {
             org_id: actor.org_id,
             project_id: project,
@@ -49,15 +100,19 @@ impl Store {
             after: parameters.after,
             profile: parameters.profile,
         };
-        sqlx::query(
-            "INSERT INTO snapshot_jobs (org_id,request_id,specification) VALUES ($1,$2,$3)",
+        let inserted=sqlx::query(
+            "INSERT INTO snapshot_jobs (org_id,request_id,specification) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
         )
         .bind(actor.org_id)
         .bind(request)
         .bind(Json(job))
-        .execute(&self.0)
+        .execute(&mut *tx)
         .await
         .map_err(database_error)?;
+        if inserted.rows_affected() != 1 {
+            return Err(Error::Conflict);
+        }
+        tx.commit().await.map_err(database_error)?;
         Ok(())
     }
 

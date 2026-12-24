@@ -31,6 +31,8 @@ class Model(BaseHTTPRequestHandler):
             output = {"embeddings": [[1.0, 0.0, 0.0]]}
         else:
             Model.received.append(payload)
+            if "Review the preceding plan" in json.dumps(payload):
+                output["choices"][0]["message"]["content"] = "checked plan"
             if "revise ordering" in json.dumps(payload):
                 output["choices"][0]["message"]["content"] = "revised stable export"
         if payload.get("stream"):
@@ -208,7 +210,7 @@ def run_application(database_url, redis_url, qdrant_url=""):
         upstream = f"http://127.0.0.1:{model.server_port}"
         port = free_port()
         base = f"http://127.0.0.1:{port}"
-        env = {**os.environ, "DATABASE_URL":database_url, "REDIS_URL":redis_url,
+        env = {**os.environ, "ST_SANDBOX_ENABLED":"true", "ST_SANDBOX_URL":"", "DATABASE_URL":database_url, "REDIS_URL":redis_url,
                "ST_BIND":f"127.0.0.1:{port}","ST_MODEL_ORIGINS":json.dumps({upstream:None}),
                "ST_QDRANT_URL":qdrant_url, "ST_EMBED_URL":upstream + "/api/embed",
                "ST_EMBED_MODEL":"fixture", "ST_EMBED_DIMENSIONS":"3", "ST_EMBED_MODE":"local"}

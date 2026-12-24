@@ -12,11 +12,21 @@ async fn main() -> anyhow::Result<()> {
     let store = Store::connect(&url)
         .await
         .map_err(anyhow::Error::from_boxed)?;
-    let sandbox = match std::env::var("ST_SANDBOX_URL") {
-        Ok(url) if !url.is_empty() => Some(ExternalSandbox::new(
+    let sandbox: Option<Box<dyn Sandbox>> = match std::env::var("ST_SANDBOX_URL") {
+        Ok(url) if !url.is_empty() => Some(Box::new(ExternalSandbox::new(
             url.parse()?,
             std::env::var("ST_SANDBOX_KEY").context("ST_SANDBOX_KEY is required")?,
-        )?),
+        )?)),
+        _ if std::env::var("ST_GIT_PROJECTS").is_ok_and(|s| !s.is_empty()) => {
+            Some(Box::new(st_sandbox::git::GitChecks {
+                projects: std::env::var("ST_GIT_PROJECTS")?
+                    .split(',')
+                    .map(str::to_owned)
+                    .collect(),
+                directory: std::env::var("ST_GIT_DIRECTORY")?,
+                branch: std::env::var("ST_GIT_BRANCH")?,
+            }))
+        }
         _ => None,
     };
     let redis = std::env::var("REDIS_URL")
@@ -29,7 +39,7 @@ async fn main() -> anyhow::Result<()> {
     let mut recovery = tokio::time::interval(Duration::from_secs(60));
     loop {
         if let Some(runner) = &sandbox {
-            if let Err(error) = run_snapshot(&store, runner).await {
+            if let Err(error) = run_snapshot(&store, runner.as_ref()).await {
                 tracing::warn!(%error,"snapshot task will retry");
             }
         }

@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod git;
 use async_trait::async_trait;
 use reqwest::{Client, Url};
 use st_core::{Error, SandboxSpec, SnapshotPair};

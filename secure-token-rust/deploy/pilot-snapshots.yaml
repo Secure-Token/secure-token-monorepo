@@ -1,0 +1,21 @@
+# Combine with docker-compose.yml from the Rust workspace.
+services:
+  api:
+    build: {dockerfile: deploy/docker/pilot.Dockerfile, target: api}
+    environment:
+      ST_SANDBOX_ENABLED: "true"
+  worker:
+    build: {dockerfile: deploy/docker/pilot.Dockerfile, target: worker}
+    environment:
+      ST_GIT_DIRECTORY: /evidence.git
+      ST_GIT_PROJECTS: ${ST_GIT_PROJECTS:?set the authorized organization/project pairs}
+      ST_GIT_BRANCH: ${ST_GIT_BRANCH:?set an approved fully qualified branch}
+      ST_SANDBOX_URL: ""
+      ST_SANDBOX_KEY: ""
+    volumes:
+      - type: bind
+        source: ${ST_GIT_MIRROR:?set the absolute bare mirror path}
+        target: /evidence.git
+        read_only: true
+        bind:
+          create_host_path: false

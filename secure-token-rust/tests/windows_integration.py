@@ -11,7 +11,7 @@ import time
 from contextlib import ExitStack
 
 ROOT = Path(__file__).resolve().parents[1]
-TOOLS = ROOT / ".toolchain"
+TOOLS = Path(os.environ.get("ST_TEST_TOOLS", ROOT / ".toolchain"))
 
 
 def wait_ready(proc, port, log):
@@ -35,6 +35,8 @@ def stop(proc):
 def main():
     # Ignore any deployment settings. The fixture only allows its own ephemeral HTTP origin.
     env = {k:v for k,v in os.environ.items() if not k.startswith(("ST_", "MODEL_KEY_", "QDRANT__", "PG"))}
+    if "ST_TEST_BIN" in os.environ:
+        env["ST_TEST_BIN"] = os.environ["ST_TEST_BIN"]
     env["NO_PROXY"] = "127.0.0.1,localhost"
     for name in ("initdb", "pg_ctl", "psql"):
         if not shutil.which(name):
@@ -71,7 +73,8 @@ def main():
                                      QDRANT__SERVICE__HTTP_PORT=str(http),QDRANT__SERVICE__GRPC_PORT=str(grpc)))
             stack.callback(stop,proc)
             wait_ready(proc,port,log)
-        env.update(ST_TEST_DATABASE_URL=f"postgres://tasktest:{pw}@127.0.0.1:{pg}/postgres",
+        env.update(ST_DISPOSABLE_PG_PORT=str(pg),PGPASSWORD=pw,
+                   ST_TEST_DATABASE_URL=f"postgres://tasktest:{pw}@127.0.0.1:{pg}/postgres",
                    ST_TEST_REDIS_URL=f"redis://127.0.0.1:{rd}/",
                    ST_TEST_QDRANT_URL=f"http://127.0.0.1:{grpc}")
         sp.run([sys.executable,"tests/e2e.py"],cwd=ROOT,check=True,env=env)
