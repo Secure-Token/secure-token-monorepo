@@ -8,3 +8,12 @@ node_modules/
 __pycache__/
 .toolchain/
 target/
+
+# Credentials, private keys and database dumps
+*.pem
+*.key
+*.p12
+*.pfx
+*.dump
+credentials*.json
+service-account*.json

@@ -104,7 +104,7 @@ impl Store {
         let entry: Option<(Uuid, Uuid, String, i32)> = sqlx::query_as(
             "SELECT i.org_id,i.user_id,m.role,o.rpm
             FROM oauth_identities i JOIN memberships m USING (org_id,user_id)
-            JOIN organizations o ON o.id=i.org_id WHERE i.issuer=$1 AND i.subject=$2",
+            JOIN organizations o ON o.id=i.org_id WHERE i.issuer=$1 AND i.subject=$2 AND m.disabled_at IS NULL",
         )
         .bind(issuer)
         .bind(subject)
@@ -112,12 +112,7 @@ impl Store {
         .await
         .map_err(database_error)?;
         let (org_id, user_id, role, org_rpm) = entry.ok_or(Error::Unauthorized)?;
-        let role = match role.as_str() {
-            "developer" => Role::Developer,
-            "org_admin" => Role::OrgAdmin,
-            "reviewer" => Role::Reviewer,
-            _ => return Err(Error::Unauthorized),
-        };
+        let role = parse_role(&role)?;
         Ok((
             Principal {
                 org_id,
@@ -272,11 +267,7 @@ impl Store {
             return Err(Error::Invalid("initial wallet must be nonnegative"));
         }
         let mut tx = self.0.begin().await.map_err(database_error)?;
-        let role = match role {
-            Role::Developer => "developer",
-            Role::OrgAdmin => "org_admin",
-            Role::Reviewer => "reviewer",
-        };
+        let role = role_name(role);
         sqlx::query("INSERT INTO memberships (org_id,user_id,role) VALUES ($1,$2,$3)")
             .bind(actor.org_id)
             .bind(user)
@@ -375,6 +366,24 @@ impl Store {
         }
         let id = Uuid::new_v4();
         let mut tx = self.0.begin().await.map_err(database_error)?;
+        // Existing clients choose their own team ID. Give an unknown one a name that can be edited later.
+        sqlx::query(
+            "INSERT INTO teams (org_id,id,name) VALUES ($1,$2,'Team '||left($2::text,8)) ON CONFLICT DO NOTHING",
+        )
+        .bind(actor.org_id)
+        .bind(team_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(database_error)?;
+        sqlx::query(
+            "INSERT INTO team_members (org_id,team_id,user_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
+        )
+        .bind(actor.org_id)
+        .bind(team_id)
+        .bind(actor.user_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(database_error)?;
         sqlx::query(
             "INSERT INTO projects (org_id,id,team_id,name,current_commit) VALUES ($1,$2,$3,$4,$5)",
         )
@@ -396,7 +405,7 @@ impl Store {
         audit(
             &mut tx,
             actor.org_id,
-            json!({"event":"project.created","project":id,"team":team_id}),
+            json!({"event":"project.created","project":id,"team":team_id,"actor":actor.user_id}),
         )
         .await?;
         tx.commit().await.map_err(database_error)?;
@@ -412,9 +421,12 @@ impl Store {
         if actor.role != Role::OrgAdmin {
             return Err(Error::Forbidden);
         }
-        self.project(actor, project).await?;
-        sqlx::query("INSERT INTO project_members (org_id,project_id,user_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING")
-            .bind(actor.org_id).bind(project).bind(user).execute(&self.0).await.map_err(database_error)?;
+        let scope = self.project(actor, project).await?;
+        let mut tx = self.0.begin().await.map_err(database_error)?;
+        admin::active_member(&mut tx, actor.org_id, user).await?;
+        admin::grant_project(&mut tx, actor.org_id, scope.team_id, project, user).await?;
+        audit(&mut tx, actor.org_id, json!({"event":"project.member_added","project":project,"user":user,"actor":actor.user_id})).await?;
+        tx.commit().await.map_err(database_error)?;
         Ok(())
     }
 
@@ -432,6 +444,7 @@ impl Store {
         if !valid_commit(commit) {
             return Err(Error::Invalid("invalid commit"));
         }
+        let mut tx = self.0.begin().await.map_err(database_error)?;
         let changed = sqlx::query(
             "UPDATE projects SET current_commit=$4 WHERE org_id=$1 AND id=$2 AND current_commit=$3",
         )
@@ -439,15 +452,16 @@ impl Store {
         .bind(project)
         .bind(expected)
         .bind(commit)
-        .execute(&self.0)
+        .execute(&mut *tx)
         .await
         .map_err(database_error)?
         .rows_affected();
-        if changed == 1 {
-            Ok(())
-        } else {
-            Err(Error::Conflict)
+        if changed != 1 {
+            return Err(Error::Conflict);
         }
+        audit(&mut tx, actor.org_id, json!({"event":"project.commit_advanced","project":project,"from":expected,"to":commit,"actor":actor.user_id})).await?;
+        tx.commit().await.map_err(database_error)?;
+        Ok(())
     }
 
     pub async fn draft_contract(
@@ -651,12 +665,12 @@ impl Store {
         value: &Value,
     ) -> Result<Uuid, Error> {
         sqlx::query_scalar(
-            "INSERT INTO memory_records (org_id,project_id,id,commit_sha,kind,content,content_hash)
-          SELECT p.org_id,p.id,$5,p.current_commit,$6,$7,$8 FROM projects p JOIN project_members m
+            "INSERT INTO memory_records (org_id,project_id,id,commit_sha,kind,content,content_hash,created_by)
+          SELECT p.org_id,p.id,$5,p.current_commit,$6,$7,$8,$3 FROM projects p JOIN project_members m
             ON (p.org_id,p.id)=(m.org_id,m.project_id) WHERE p.org_id=$1 AND p.id=$2
             AND m.user_id=$3 AND p.current_commit=$4
           ON CONFLICT (org_id,project_id,commit_sha,kind,content_hash) DO UPDATE
-            SET content_hash=excluded.content_hash RETURNING id",
+            SET tombstoned_at=NULL RETURNING id",
         )
         .bind(actor.org_id)
         .bind(project.id)
@@ -670,6 +684,19 @@ impl Store {
         .await
         .map_err(database_error)?
         .ok_or(Error::Conflict)
+    }
+
+    pub async fn mark_embedded(&self, org: Uuid, id: Uuid, model: &str) -> Result<(), Error> {
+        sqlx::query(
+            "UPDATE memory_records SET embedded_at=now(),embedding_model=$3 WHERE org_id=$1 AND id=$2",
+        )
+        .bind(org)
+        .bind(id)
+        .bind(model)
+        .execute(&self.0)
+        .await
+        .map_err(database_error)?;
+        Ok(())
     }
 
     pub async fn read_memory(

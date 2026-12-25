@@ -30,6 +30,8 @@ pub enum Error {
     Upstream,
     #[error("invalid state or conflicting idempotency key")]
     Conflict,
+    #[error("{0}")]
+    Blocked(&'static str),
     #[error("service unavailable")]
     Unavailable,
 }

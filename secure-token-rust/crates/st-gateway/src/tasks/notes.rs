@@ -14,26 +14,11 @@ pub(super) async fn membership(
     Json(m): Json<Membership>,
 ) -> Reply {
     let a = g.actor(&h).await?;
-    if a.role != Role::OrgAdmin {
-        return Err(Error::Forbidden.into());
-    }
-    g.store.project(a, project).await?;
-    let sql = if m.active {
-        "INSERT INTO feature_members SELECT org_id,project_id,$3,user_id FROM project_members
-         WHERE org_id=$1 AND project_id=$2 AND user_id=$4 ON CONFLICT DO NOTHING"
-    } else {
-        "DELETE FROM feature_members WHERE org_id=$1 AND project_id=$2 AND group_id=$3 AND user_id=$4"
-    };
-    let count = sqlx::query(sql)
-        .bind(a.org_id)
-        .bind(project)
-        .bind(m.group_id)
-        .bind(m.user_id)
-        .execute(&g.store.0)
-        .await
-        .map_err(db)?
-        .rows_affected();
-    Ok(Json(json!({"changed":count==1})))
+    let changed = g
+        .store
+        .set_group_member(a, project, m.group_id, m.user_id, m.active)
+        .await?;
+    Ok(Json(json!({"changed":changed})))
 }
 
 #[derive(Deserialize)]

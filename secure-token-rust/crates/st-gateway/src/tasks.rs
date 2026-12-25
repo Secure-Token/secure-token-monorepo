@@ -257,7 +257,7 @@ async fn run(
     execute(g, id, h, r, false).await
 }
 async fn execute(g: Gateway, id: Uuid, h: HeaderMap, r: Run, handoff: bool) -> Reply {
-    let a = g.key_actor(&h).await?;
+    let a = g.spending_actor(&h).await?;
     let t = load(&g, a, id).await?;
     if a.user_id != t.owner_id {
         return Err(Error::Forbidden.into());

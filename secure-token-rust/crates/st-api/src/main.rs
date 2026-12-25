@@ -16,6 +16,9 @@ use st_store::{claims::Evaluation, workspace::DraftContract, ModelRegistration, 
 use tower_http::trace::TraceLayer;
 use uuid::Uuid;
 
+mod assets;
+mod console;
+
 type Reply = Result<Json<Value>, ApiError>;
 
 #[tokio::main]
@@ -80,21 +83,31 @@ async fn main() -> anyhow::Result<()> {
         }
     }
     let routes = Router::new()
-        .route("/", get(dashboard))
+        .merge(assets::router())
+        .merge(console::router())
         .route("/openapi.json", get(openapi))
         .route("/health/live", get(|| async { StatusCode::NO_CONTENT }))
         .route("/health/ready", get(ready))
-        .route("/api/keys", post(issue_key))
-        .route("/api/keys/{id}", delete(revoke_key))
+        .route("/api/keys", get(console::keys).post(issue_key))
+        .route(
+            "/api/keys/{id}",
+            delete(revoke_key).put(console::update_key),
+        )
         .route("/api/admin/members", post(add_member))
         .route("/api/admin/members/{user}/identity", put(attach_identity))
         .route("/api/admin/models", post(register_model))
         .route("/api/admin/audit/verify", get(verify_audit))
         .route("/api/admin/audit/export", post(export_audit))
-        .route("/api/projects", post(create_project))
+        .route("/api/projects", get(console::projects).post(create_project))
+        .route("/api/projects/{project}/memory", get(console::list_memory))
+        .route("/api/tasks", get(console::tasks))
+        .route(
+            "/api/tasks/{id}/decision-notes",
+            delete(console::withdraw_note),
+        )
         .route(
             "/api/projects/{project}/members/{user}",
-            put(add_project_member),
+            put(add_project_member).delete(console::remove_project_member),
         )
         .route("/api/projects/{project}/commit", put(advance_project))
         .route("/api/contracts", post(draft_contract))
@@ -121,6 +134,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/analytics", get(analytics))
         .with_state(gateway.clone())
         .merge(gateway.routes())
+        .layer(axum::middleware::from_fn(console::guard))
         .layer(DefaultBodyLimit::max(1024 * 1024))
         .layer(TraceLayer::new_for_http().make_span_with(
             |request: &axum::http::Request<axum::body::Body>| {
@@ -150,10 +164,6 @@ async fn shutdown() {
     }
 }
 
-async fn dashboard() -> Html<&'static str> {
-    Html(include_str!("../../../dashboard/index.html"))
-}
-
 async fn openapi() -> ([(axum::http::HeaderName, &'static str); 1], &'static str) {
     (
         [(axum::http::header::CONTENT_TYPE, "application/json")],
@@ -169,6 +179,7 @@ async fn ready(State(state): State<Gateway>) -> Result<StatusCode, ApiError> {
 #[derive(Deserialize)]
 struct KeyRequest {
     user_id: Option<Uuid>,
+    label: Option<String>,
 }
 
 async fn issue_key(
@@ -179,7 +190,11 @@ async fn issue_key(
     let actor = state.actor(&headers).await?;
     let (id, key) = state
         .store
-        .issue_key(actor, body.user_id.unwrap_or(actor.user_id))
+        .issue_key(
+            actor,
+            body.user_id.unwrap_or(actor.user_id),
+            body.label.as_deref(),
+        )
         .await?;
     Ok(Json(json!({"id":id,"key":key})))
 }
