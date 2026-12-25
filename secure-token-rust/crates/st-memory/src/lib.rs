@@ -214,7 +214,20 @@ impl Memory {
         project_id: Uuid,
         record: Record,
     ) -> Result<Vec<Uuid>, Error> {
+        self.index_at(actor, project_id, record, None).await
+    }
+
+    pub async fn index_at(
+        &self,
+        actor: Principal,
+        project_id: Uuid,
+        record: Record,
+        expected: Option<&str>,
+    ) -> Result<Vec<Uuid>, Error> {
         let project = self.store.project(actor, project_id).await?;
+        if expected.is_some_and(|sha| sha != project.current_commit) {
+            return Err(Error::Conflict);
+        }
         if record.text.trim().is_empty() || record.text.len() > 256_000 {
             return Err(Error::Invalid(
                 "memory text must be between 1 and 256000 bytes",

@@ -2620,7 +2620,9 @@ dependencies = [
  "chrono",
  "redis",
  "reqwest",
+ "serde",
  "serde_json",
+ "sqlx",
  "st-artifacts",
  "st-core",
  "st-memory",
@@ -2655,9 +2657,11 @@ name = "st-sandbox"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "chrono",
  "reqwest",
  "serde_json",
  "st-core",
+ "tokio",
 ]
 
 [[package]]

@@ -4,6 +4,8 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+serde.workspace = true
+sqlx.workspace = true
 async-stream.workspace = true
 axum.workspace = true
 bytes.workspace = true
@@ -15,6 +17,6 @@ st-core.workspace = true
 st-artifacts.workspace = true
 st-memory.workspace = true
 st-store.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["process", "io-util"] }
 tracing.workspace = true
 uuid.workspace = true

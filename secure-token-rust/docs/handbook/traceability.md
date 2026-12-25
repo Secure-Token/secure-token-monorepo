@@ -48,3 +48,6 @@ The Python E2E requires `testcontainers[postgres]` and Docker unless explicit di
 5. **Release operations.** Confirm maintainers, monitoring, data retention, disaster recovery and remote rollout. Establish wallet funding policy and support for appeals and repair before any move beyond internal simulated credit.
 
 Open policy inputs include claim-window changes, the scope of eligible retries, per-organization versus pooled reserves, partial capacity awards, historical pricing and rounding, evidence retention, single- or dual-review approvals, compensation after settlement and payout forecasting. Track policy versions explicitly.
+
+### Review workflow update
+R6 and R7 now include [scoped notes, coordinated task runs and candidate capture](../decision-memory.md). Migration 0004, the gateway task modules, the snapshot job store and the worker implement these paths. The HTTP fixture checks group removal, expiry, three-stage handoff, stale capture and pending evidence denial. Application execution requires the separate isolated runner.

@@ -23,6 +23,608 @@
     }
   },
   "paths": {
+    "/api/projects/{id}/decision-notes": {
+      "get": {
+        "summary": "List up to 40 authorized notes at the current revision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "409": {
+            "description": "Task or audience mismatch"
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/feature-members": {
+      "post": {
+        "summary": "Administer a feature group in a project",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "409": {
+            "description": "Task or audience mismatch"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "group_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "user_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "active": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "group_id",
+                  "user_id",
+                  "active"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}/decision-notes": {
+      "post": {
+        "summary": "Save an accepted task summary for one audience",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "409": {
+            "description": "Task or audience mismatch"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "scope": {
+                    "type": "string",
+                    "enum": [
+                      "individual",
+                      "team",
+                      "group"
+                    ]
+                  },
+                  "artifact_hash": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string"
+                  },
+                  "group_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid",
+                    "description": "Required for group only"
+                  }
+                },
+                "required": [
+                  "scope",
+                  "artifact_hash",
+                  "body"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}/coordinate": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  },
+                  "model": {
+                    "type": "string"
+                  },
+                  "agent": {
+                    "enum": [
+                      "planner",
+                      "engineer",
+                      "analyst"
+                    ]
+                  },
+                  "max_tokens": {
+                    "type": "integer"
+                  },
+                  "memory_bytes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 32768,
+                    "default": 4096
+                  },
+                  "team_notes": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Include only current team decision summaries in the model context."
+                  }
+                },
+                "required": [
+                  "version",
+                  "model",
+                  "agent",
+                  "max_tokens"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Progress, including terminal failure events",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or invalid transition"
+          }
+        },
+        "summary": "Stream three agent stages. Requires three available attempts. Agent order is fixed."
+      }
+    },
+    "/api/tasks/{id}/capture": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  },
+                  "artifact_hash": {
+                    "type": "string"
+                  },
+                  "after": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{40}$"
+                  },
+                  "profile": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "version",
+                  "artifact_hash",
+                  "after",
+                  "profile"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Request ID of queued capture"
+          },
+          "409": {
+            "description": "Stale revision or invalid transition"
+          }
+        },
+        "summary": "Queue snapshots for the current generated task before verification"
+      }
+    },
+    "/api/tasks": {
+      "post": {
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "project_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "contract_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "contract_version": {
+                    "type": "integer"
+                  },
+                  "token_limit": {
+                    "type": "integer"
+                  },
+                  "max_attempts": {
+                    "type": "integer"
+                  },
+                  "cost_limit_micro": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "project_id",
+                  "contract_id",
+                  "contract_version",
+                  "token_limit",
+                  "max_attempts"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Task and attempt history"
+          },
+          "409": {
+            "description": "Stale revision or invalid transition"
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Task and attempt history"
+          },
+          "409": {
+            "description": "Stale revision or invalid transition"
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}/run": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  },
+                  "model": {
+                    "type": "string"
+                  },
+                  "agent": {
+                    "enum": [
+                      "planner",
+                      "engineer",
+                      "analyst"
+                    ]
+                  },
+                  "max_tokens": {
+                    "type": "integer"
+                  },
+                  "memory_bytes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 32768,
+                    "default": 4096
+                  },
+                  "team_notes": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Include only current team decision summaries in the model context."
+                  }
+                },
+                "required": [
+                  "version",
+                  "model",
+                  "agent",
+                  "max_tokens"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Task and attempt history"
+          },
+          "409": {
+            "description": "Stale revision or invalid transition"
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}/reuse": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "source_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Task and attempt history"
+          },
+          "409": {
+            "description": "Stale revision or invalid transition"
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}/verify": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  },
+                  "artifact_hash": {
+                    "type": "string"
+                  },
+                  "checks": {
+                    "type": "array",
+                    "items": {
+                      "type": "boolean"
+                    }
+                  },
+                  "evidence": {
+                    "type": "string"
+                  },
+                  "capture_after": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Exact candidate SHA required to pass an attached capture."
+                  }
+                },
+                "required": [
+                  "version",
+                  "artifact_hash",
+                  "checks",
+                  "evidence"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Task and attempt history"
+          },
+          "409": {
+            "description": "Stale revision or invalid transition"
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}/decide": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  },
+                  "artifact_hash": {
+                    "type": "string"
+                  },
+                  "decision": {
+                    "enum": [
+                      "accept",
+                      "revise",
+                      "reject"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "share_note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "version",
+                  "artifact_hash",
+                  "decision",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Task and attempt history"
+          },
+          "409": {
+            "description": "Stale revision or invalid transition"
+          }
+        }
+      }
+    },
     "/health/live": {
       "get": {
         "security": [],

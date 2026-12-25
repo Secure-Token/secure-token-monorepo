@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 from uuid import uuid4
 
 class Model(BaseHTTPRequestHandler):
+    received = []
     def log_message(self, *_):
         pass
 
@@ -28,6 +29,12 @@ class Model(BaseHTTPRequestHandler):
         }
         if self.path == "/api/embed":
             output = {"embeddings": [[1.0, 0.0, 0.0]]}
+        else:
+            Model.received.append(payload)
+            if "Review the preceding plan" in json.dumps(payload):
+                output["choices"][0]["message"]["content"] = "checked plan"
+            if "revise ordering" in json.dumps(payload):
+                output["choices"][0]["message"]["content"] = "revised stable export"
         if payload.get("stream"):
             frames = [
                 {"id":"test-model","choices":[{"delta":{"role":"assistant","content":"example"},"finish_reason":None}]},
@@ -53,7 +60,7 @@ def call(base, key, path, body=None, method=None, headers=None):
         request_headers["Authorization"] = "Bearer " + key
     with urlopen(Request(base + path, payload, request_headers, method=method), timeout=10) as response:
         raw = response.read()
-        if response.headers.get_content_type() == "text/event-stream":
+        if response.headers.get_content_type() in ("text/event-stream", "text/html"):
             return raw.decode(), response.headers
         return (json.loads(raw) if raw else None), response.headers
 
@@ -92,6 +99,8 @@ def scenario(base, admin, upstream, check_memory):
     request = {"model": "test", "max_tokens": 64, "messages": [{"role": "user", "content": "test output"}]}
     scope = {"x-team-id": team, "x-project-id": project["id"],
              "x-contract-id": draft["id"], "x-contract-version": "1", "x-session-id": "verification"}
+    # Allocate the second key before the first key reaches its rolling limit.
+    supplemental, _ = call(base, admin, "/api/keys", {})
     measured = []
     for _ in range(5):
         start = time.perf_counter()
@@ -152,10 +161,29 @@ def scenario(base, admin, upstream, check_memory):
     cached, cache_headers = call(base, admin, "/v1/chat/completions", request, headers=memory_scope)
     assert cache_headers["x-team-memory"] == "hit"
     assert cached["usage"]["total_tokens"] == 0
+    admin = supplemental["key"]
+    log = "compiling a dependency\n" * 80 + "error: missing export"
+    history = request["messages"] + [
+        {"role": "assistant", "tool_calls": [{"id": "t1", "type": "function",
+         "function": {"name": "shell", "arguments": '{"command":"cargo build"}'}}]},
+        {"role": "tool", "tool_call_id": "t1", "content": log}]
+    reply, metrics = call(base, admin, "/v1/chat/completions", {**request, "messages": history})
+    assert int(metrics["x-estimated-input-tokens-saved"]) > 0
+    result = Model.received[-1]["messages"][-1]
+    assert result["tool_call_id"] == "t1" and "missing export" in result["content"]
+    assert len(result["content"]) < len(log) and reply["usage"]["completion_tokens"] == 3
+    helper = Path(os.environ.get("ST_TEST_BIN", "target/debug")) / ("rtk-oss.exe" if os.name == "nt" else "rtk-oss")
+    if helper.is_file():
+        log = "".join(f"test case_{i} ... ok\n" for i in range(60)) + "test result: ok. 60 passed; 0 failed"
+        history[1]["tool_calls"][0]["function"]["arguments"] = '{"command":"cargo test"}'
+        history[2]["content"] = log
+        _, metrics = call(base, admin, "/v1/chat/completions", {**request, "messages": history, "stream": True})
+        compact = Model.received[-1]["messages"][-1]["content"]
+        assert "60 passed" in compact and len(compact) < len(log) // 2
+        print("RTK streamed tool result bytes", len(log), "->", len(compact),
+              "estimated input tokens saved", metrics["x-estimated-input-tokens-saved"])
     print(f"Median added gateway latency across 5 loopback pairs: {statistics.median(measured):.2f} ms")
     if check_memory:
-        supplemental, _ = call(base, admin, "/api/keys", {})
-        admin = supplemental["key"]
         path = f"/api/projects/{project['id']}/memory"
         added, _ = call(base, admin, path,
                         {"collection": "code", "path": "src/lib.rs", "language": "rust",
@@ -183,7 +211,7 @@ def run_application(database_url, redis_url, qdrant_url=""):
         upstream = f"http://127.0.0.1:{model.server_port}"
         port = free_port()
         base = f"http://127.0.0.1:{port}"
-        env = {**os.environ, "DATABASE_URL":database_url, "REDIS_URL":redis_url,
+        env = {**os.environ, "ST_SANDBOX_ENABLED":"true", "ST_SANDBOX_URL":"", "DATABASE_URL":database_url, "REDIS_URL":redis_url,
                "ST_BIND":f"127.0.0.1:{port}","ST_MODEL_ORIGINS":json.dumps({upstream:None}),
                "ST_QDRANT_URL":qdrant_url, "ST_EMBED_URL":upstream + "/api/embed",
                "ST_EMBED_MODEL":"fixture", "ST_EMBED_DIMENSIONS":"3", "ST_EMBED_MODE":"local"}
@@ -199,6 +227,13 @@ def run_application(database_url, redis_url, qdrant_url=""):
             try:
                 ready(base)
                 scenario(base,admin,upstream,bool(qdrant_url))
+                if qdrant_url:
+                    from task_flow import exercise
+                    bootstrap = subprocess.run([binary("cli"), "bootstrap", "--organization", "Workflow test",
+                                                "--wallet", "50000", "--reserve", "1000"], env=env,
+                                               check=True, text=True, capture_output=True)
+                    owner = next(line.rsplit(" ", 1)[-1] for line in bootstrap.stdout.splitlines() if "shown once" in line)
+                    exercise(call, base, owner, upstream, Model.received)
             finally:
                 worker.terminate()
                 api.terminate()
