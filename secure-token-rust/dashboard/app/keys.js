@@ -99,7 +99,7 @@ function setup() {
           { check: `Your role is ${app.me.user.role.replace('org_admin', 'administrator')}, with access to ${p.name}`, ok: true },
           { check: `Your wallet has ${number(limits.available)} tokens available`, ok: limits.available > 0, detail: limits.available > 0 ? null : 'Requests are refused with status 402 until an administrator adds simulated tokens.' },
           { check: `Up to ${number(limits.key_rpm)} requests a minute with the key you signed in with`, ok: true }]),
-        h('p', { class: 'muted small' }, 'To cover a work session with a contract, open the contract from the project page and add its two headers. An ordinary chat is not covered and cannot be claimed later.')]));
+        h('p', { class: 'muted small' }, 'To be able to get tokens back when the AI fails, start ', h('a', { href: '#/work' }, 'Protected work'), ' before you ask it. No extra headers are needed. An ordinary chat is not covered and cannot be claimed later.')]));
       const probe = await post(`/api/models/${model.server_id}/${encodeURIComponent(alias)}/probe`).catch(() => null);
       const seen = probe?.context.loaded || probe?.context.configured;
       context.classList.remove('muted');

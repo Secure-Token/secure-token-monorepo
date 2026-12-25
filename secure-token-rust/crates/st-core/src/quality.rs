@@ -64,18 +64,21 @@ pub fn score(s: Signals) -> Result<Quality, Error> {
     if s.build_failed || s.critical_finding {
         quality = quality.min(0.20);
     }
-    let band = if quality >= 0.75 {
+    Ok(Quality {
+        score: quality,
+        confidence: s.confidence,
+        band: band(quality),
+    })
+}
+
+pub fn band(quality: f64) -> Band {
+    if quality >= 0.75 {
         Band::Pass
     } else if quality >= 0.45 {
         Band::Partial
     } else {
         Band::Fail
-    };
-    Ok(Quality {
-        score: quality,
-        confidence: s.confidence,
-        band,
-    })
+    }
 }
 
 pub fn decision(q: Quality, fault: Fault, eligible: i64, cap: i64) -> Decision {

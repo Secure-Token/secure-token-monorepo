@@ -11,6 +11,7 @@ use uuid::Uuid;
 pub mod admin;
 pub mod claims;
 pub mod invitations;
+pub mod protected;
 pub mod reports;
 pub mod sessions;
 pub mod snapshot_jobs;

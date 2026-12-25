@@ -24,6 +24,40 @@ struct Case {
     state: String,
 }
 
+/// Move one credit from the reserve to the claimant's wallet, or report that the reserve cannot cover it.
+/// The caller holds the organization lock.
+pub(crate) async fn pay_claim(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    claim: Uuid,
+    request: Uuid,
+    claimant: Uuid,
+    tokens: i64,
+    projected: i64,
+) -> Result<bool, Error> {
+    let reserve = account(tx, org, "reserve", None).await?;
+    if reserve.balance < tokens || !routing::solvent(reserve.balance - tokens, projected) {
+        return Ok(false);
+    }
+    let wallet = account(tx, org, "wallet", Some(claimant)).await?;
+    transfer(
+        tx,
+        org,
+        &format!("claim:{claim}"),
+        reserve.id,
+        wallet.id,
+        tokens,
+    )
+    .await?;
+    sqlx::query("UPDATE response_cache SET invalidated_at=now() WHERE org_id=$1 AND request_id=$2")
+        .bind(org)
+        .bind(request)
+        .execute(&mut **tx)
+        .await
+        .map_err(database_error)?;
+    Ok(true)
+}
+
 impl Store {
     pub async fn submit_claim(
         &self,
@@ -306,27 +340,21 @@ impl Store {
             quality::Decision::Review => "review",
             quality::Decision::Reject => "rejected",
             quality::Decision::Credit { tokens, .. } => {
-                let reserve = account(&mut tx, actor.org_id, "reserve", None).await?;
-                if reserve.balance < tokens
-                    || !routing::solvent(reserve.balance - tokens, projected)
+                if pay_claim(
+                    &mut tx,
+                    actor.org_id,
+                    id,
+                    case.request_id,
+                    case.user_id,
+                    tokens,
+                    projected,
+                )
+                .await?
                 {
-                    "settlement_blocked"
-                } else {
-                    let wallet =
-                        account(&mut tx, actor.org_id, "wallet", Some(case.user_id)).await?;
-                    transfer(
-                        &mut tx,
-                        actor.org_id,
-                        &format!("claim:{id}"),
-                        reserve.id,
-                        wallet.id,
-                        tokens,
-                    )
-                    .await?;
-                    sqlx::query("UPDATE response_cache SET invalidated_at=now() WHERE org_id=$1 AND request_id=$2")
-                        .bind(actor.org_id).bind(case.request_id).execute(&mut *tx).await.map_err(database_error)?;
                     credited = tokens;
                     "settled"
+                } else {
+                    "settlement_blocked"
                 }
             }
         };

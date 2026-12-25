@@ -43,6 +43,7 @@ Use empty, disposable services. Never point these at the pilot database.
 ```text
 cargo build --locked --workspace
 ST_TEST_DATABASE_URL=... ST_TEST_REDIS_URL=... ST_TEST_QDRANT_URL=... python tests/console_flow.py
+ST_TEST_DATABASE_URL=... ST_TEST_REDIS_URL=... ST_TEST_QDRANT_URL=... python tests/work_flow.py
 ST_TEST_DATABASE_URL=... ST_TEST_REDIS_URL=... ST_TEST_QDRANT_URL=... python tests/browser_flow.py
 tsc --noEmit --checkJs --allowJs --strict --noImplicitAny false --target es2022 --module es2022 --lib es2022,dom,dom.iterable dashboard/app/main.js
 ```

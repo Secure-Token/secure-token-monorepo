@@ -5,7 +5,7 @@ const fs = require('node:fs');
 
 const SHOTS = process.env.ST_TEST_SHOTS;
 const SHA = 'a'.repeat(40);
-const PAGES = ['overview', 'people', 'people/members', 'people/invitations', 'people/roles', 'projects', 'keys', 'keys/setup', 'keys/check', 'models', 'usage', 'usage/requests', 'usage/limits',
+const PAGES = ['overview', 'work', 'people', 'people/members', 'people/invitations', 'people/roles', 'projects', 'keys', 'keys/setup', 'keys/check', 'models', 'usage', 'usage/requests', 'usage/limits',
   'usage/funding', 'memory', 'memory/records', 'memory/notes', 'memory/map', 'tasks', 'claims', 'services', 'audit'];
 const pass = text => console.log('PASS browser: ' + text);
 
@@ -252,6 +252,67 @@ let onFailure = async () => {};
   await owner.getByRole('row').filter({ hasText: 'Worker' }).getByText('Running').waitFor();
   await sees(owner, 'No runner. Tests are not run automatically');
   pass('audited funding, audit chain and live service state');
+
+  // Protected work: the files are compared and the tokens come back, with no IDs to copy
+  const disk = files => asha.evaluate(files => {
+    const missing = () => { throw new DOMException('missing', 'NotFoundError'); };
+    const dir = (name, at) => ({ name, getDirectoryHandle: async part => (Object.keys(files).some(f => f.startsWith(at + part + '/')) ? dir(part, at + part + '/') : missing()),
+      getFileHandle: async part => (at + part in files ? { getFile: async () => new File([files[at + part]], part) } : missing()) });
+    window.showDirectoryPicker = async () => dir('BUSI', '');
+    window.disk = files;
+  }, files);
+  const wallet = async () => (await asha.evaluate(() => fetch('/api/work').then(r => r.json())))[0];
+  const say = () => fetch(base + '/v1/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + ashaKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: 'pilot', stream: true, max_tokens: 100, messages: [{ role: 'user', content: 'Create src/hello.py' }], tools: [{ type: 'function', function: { name: 'editor', parameters: { type: 'object' } } }] }) }).then(r => r.text());
+  await go(asha, 'work');
+  await disk({ 'README.md': 'hi' });
+  await press(asha, 'Choose folder and start');
+  await sees(asha, 'What should the AI do? is required.');
+  await asha.getByLabel('What should the AI do?').fill('Create src/hello.py that prints Hello from Secure-Token');
+  await press(asha, 'Choose folder and start');
+  await sees(asha, 'File is required.');
+  await asha.getByLabel('File', { exact: true }).fill('C:\\Users\\x\\hello.py');
+  await press(asha, 'Choose folder and start');
+  await sees(asha, 'Write the path from inside the project folder');
+  await asha.getByLabel('File', { exact: true }).fill('src\\hello.py');
+  await asha.getByLabel('How will we know it worked?').selectOption({ label: 'This file contains certain text' });
+  await asha.getByLabel('Text it must contain').fill('Hello from Secure-Token');
+  await shot(asha, 'work-start');
+  await press(asha, 'Choose folder and start');
+  await sees(asha, 'Protection is on');
+  await say();
+  await asha.locator('.figures dd').getByText('10', { exact: true }).waitFor();
+  await shot(asha, 'work-open');
+  await press(asha, 'Check the result');
+  await box(asha).getByText('It did not work').waitFor();
+  await sees(asha, 'Before: no file. After: still no file.');
+  await shot(asha, 'work-compare');
+  await press(box(asha), 'Finish and get my tokens back');
+  await sees(asha, '10 tokens refunded');
+  await shot(asha, 'work-refunded');
+  assert.deepEqual([(await wallet()).refunded, (await wallet()).state], [10, 'failed']);
+  await press(box(asha), 'Close');
+  await go(asha, 'claims/' + (await wallet()).claims[0].id);
+  await sees(asha, 'Automatic comparison of the files before and after');
+  await shot(asha, 'work-claim');
+  // A page reload forgets the folder, so it is asked for again. Work that succeeded is not refunded.
+  await go(asha, 'work');
+  await disk({ 'README.md': 'hi' });
+  await asha.getByLabel('What should the AI do?').fill('Create src/hello.py');
+  await asha.getByLabel('File', { exact: true }).fill('src/hello.py');
+  await press(asha, 'Choose folder and start');
+  await sees(asha, 'Protection is on');
+  await say();
+  await asha.reload();
+  await sees(asha, 'Protection is on');
+  await disk({ 'src/hello.py': 'print()' });
+  await press(asha, 'Check the result');
+  await sees(asha, 'Every check passes, so nothing is refunded.');
+  await press(box(asha), 'Finish');
+  await closed(asha);
+  await sees(asha, 'Worked');
+  await shot(asha, 'work-history');
+  pass('protected work: field errors, live count, comparison, refund, reload and a passing result');
 
   // Every page for every role: no script errors, no sideways scroll on a phone
   const look = async (page, name) => {

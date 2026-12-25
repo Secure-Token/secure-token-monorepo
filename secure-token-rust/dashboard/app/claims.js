@@ -10,7 +10,8 @@ const ORIGIN = { computed: 'Computed by the gateway', worker: 'Captured by the w
 /** @param {string[]} path */
 export default ([open]) => (open ? detail(open) : list());
 
-const list = () => [heading('Insurance', LABEL),
+const list = () => [heading('Insurance', LABEL, isReviewer() ? null : h('a', { class: 'button', href: '#/work' }, 'Start protected work')),
+  isReviewer() ? null : note('', 'The easy way is ', h('a', { href: '#/work' }, 'Protected work'), '. It compares your files before and after, files the claim and refunds you. You do not copy any IDs. The steps below are for claims with your own test evidence.'),
   live(async () => {
     const rows = await get('/api/claims');
     return panel(isReviewer() ? 'Claims in the organization' : 'Your claims', rows.length ? table([
@@ -19,9 +20,9 @@ const list = () => [heading('Insurance', LABEL),
       : empty(isReviewer() ? 'No claims to review.' : 'You have no claims. File one from a covered request that failed its contract.', isReviewer() ? null : h('a', { href: '#/usage/requests' }, 'Open your requests')));
   }),
   panel('When a request can be claimed', [h('ol', null, [
-    'The request was made with an approved contract’s headers. Coverage cannot be added afterwards.', 'It completed, and the model server reported its token usage.', 'The claim is filed within 24 hours, once for each request.',
-    'Evidence from before and after the change is comparable: same environment and same workload.', 'A reviewer who is not the claimant decides it. Any credit comes from the reserve and is recorded once in the ledger.'].map(t => h('li', null, t))),
-  h('p', { class: 'muted small' }, 'An ordinary IDE chat has no contract, so it cannot be claimed. Claims are never approved by the model.')])];
+    'The request was made during protected work, or with an approved contract’s headers. Coverage cannot be added afterwards.', 'It completed, and the model server reported its token usage.', 'The claim is filed within 24 hours, once for each request.',
+    'Evidence from before and after the change is comparable: same environment and same workload.', 'Protected work is refunded automatically within the limits an administrator sets. In every other case a reviewer who is not the claimant decides. Any credit comes from the reserve and is recorded once in the ledger.'].map(t => h('li', null, t))),
+  h('p', { class: 'muted small' }, 'An IDE chat outside protected work has no contract, so it cannot be claimed. Claims are never approved by the model.')])].filter(Boolean);
 
 /** @param {string} claim */
 const detail = claim => live(async () => {
@@ -42,7 +43,7 @@ const detail = claim => live(async () => {
       c.evidence.length ? table([{ label: 'Snapshot', cell: e => ({ pre: 'Before', post: 'After', delta: 'Comparison' }[e.kind]) }, { label: 'Origin', cell: e => ORIGIN[e.origin] }, { label: 'Build', cell: e => (e.kind === 'delta' ? '' : e.payload.build_passed === true ? 'Passed' : e.payload.build_passed === false ? 'Failed' : 'Not measured') },
         { label: 'Tests', num: true, cell: e => (e.kind === 'delta' ? '' : `${e.payload.tests_passed} of ${e.payload.tests_total}`) }, { label: 'Captured', cell: e => when(e.captured_at) }, { label: 'Contents', cell: e => button('Open', () => dialog('Evidence', () => h('pre', { tabindex: '0' }, JSON.stringify(e.payload, null, 2))), 'link') }], c.evidence, { caption: 'Evidence' }) : null,
       h('p', { class: 'muted small' }, 'Evidence submitted by the developer is a statement by the claimant. Weigh it that way.')]),
-    d ? panel('Decision', [d.quality ? facts([['Fault', FAULT[d.fault]], ['Quality', `${d.quality.score.toFixed(2)}, ${{ pass: 'pass', partial: 'partial', fail: 'fail' }[d.quality.band]}`], ['Confidence', d.quality.confidence.toFixed(2)], ['Reviewer', c.reviewer], ['Decided', when(c.resolved_at)], ['Rationale', d.rationale]]) : h('pre', null, JSON.stringify(d, null, 2)),
+    d ? panel('Decision', [d.quality ? facts([['Fault', FAULT[d.fault]], ['Quality', `${d.quality.score.toFixed(2)}, ${{ pass: 'pass', partial: 'partial', fail: 'fail' }[d.quality.band]}`], ['Confidence', d.quality.confidence.toFixed(2)], ['Decided by', d.automatic ? 'Automatic comparison of the files before and after' : c.reviewer], ['Decided', when(c.resolved_at)], ['Rationale', d.rationale]]) : h('pre', null, JSON.stringify(d, null, 2)),
       c.state === 'review' ? note('warn', 'The last review was not conclusive. Confidence below 0.60 or an unknown fault keeps the claim open.') : null]) : null,
     c.can_review ? panel('Review', review(c, comparable, evidence('post')?.payload)) : null,
     c.can_appeal ? panel('Appeal', [h('p', { class: 'muted' }, 'You can appeal once, within 7 days of the decision.'), form([{ name: 'statement', label: 'What did the review get wrong?', type: 'textarea', required: true, limit: 4000 }], 'Send appeal', async v => { await post(`/api/claims/${claim}/appeal`, v); location.reload(); })]) : null,

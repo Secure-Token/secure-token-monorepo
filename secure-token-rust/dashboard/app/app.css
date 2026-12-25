@@ -110,6 +110,8 @@ button.link { border: 0; background: none; padding: 0; color: var(--accent); fon
 button:disabled { opacity: .55; cursor: default }
 form, .form { display: grid; gap: .9rem }
 .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: .9rem; align-items: start }
+.check-row { margin: 0; padding: 0; border: 0 }
+.check-row + .check-row { padding-top: .9rem; border-top: 1px solid var(--line) }
 .field { display: grid; gap: .3rem; font-weight: 550; font-size: .92rem; align-content: start }
 .field > :is(input, select, textarea) { font-weight: 400; font-size: .95rem }
 .field .hint { font-weight: 400; color: var(--muted); font-size: .85rem }

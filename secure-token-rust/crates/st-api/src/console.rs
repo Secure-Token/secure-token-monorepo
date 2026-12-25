@@ -10,6 +10,7 @@ use st_gateway::{csrf_token, session_cookie};
 use st_store::{
     admin::{Funding, MemberChange, ModelChange, PolicyChange, ProjectChange},
     invitations::NewInvitation,
+    protected::{NewWork, Seen},
     reports::{MemoryFilter, RequestFilter, UsageFilter},
 };
 
@@ -57,6 +58,9 @@ pub fn router() -> Router<Gateway> {
         .route("/api/admin/policy", put(update_policy))
         .route("/api/admin/audit", get(audit))
         .route("/api/services", get(services))
+        .route("/api/work", get(list_work).post(start_work))
+        .route("/api/work/{id}", get(work).delete(cancel_work))
+        .route("/api/work/{id}/finish", post(finish_work))
 }
 
 /// Cookies travel with every request the browser makes, so a change needs a second proof that only
@@ -617,4 +621,50 @@ async fn audit(
 async fn services(State(state): State<Gateway>, headers: HeaderMap) -> Reply {
     let actor = state.actor(&headers).await?;
     Ok(Json(state.services(actor).await?))
+}
+
+async fn list_work(State(state): State<Gateway>, headers: HeaderMap) -> Reply {
+    let actor = state.actor(&headers).await?;
+    Ok(Json(json!(state.store.list_work(actor).await?)))
+}
+
+async fn work(State(state): State<Gateway>, headers: HeaderMap, Path(id): Path<Uuid>) -> Reply {
+    let actor = state.actor(&headers).await?;
+    Ok(Json(json!(state.store.work(actor, id).await?)))
+}
+
+async fn start_work(
+    State(state): State<Gateway>,
+    headers: HeaderMap,
+    Json(body): Json<NewWork>,
+) -> Reply {
+    let actor = state.actor(&headers).await?;
+    Ok(Json(json!(state.store.start_work(actor, body).await?)))
+}
+
+async fn cancel_work(
+    State(state): State<Gateway>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Done {
+    let actor = state.actor(&headers).await?;
+    state.store.cancel_work(actor, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct Finish {
+    after: Vec<Seen>,
+}
+
+async fn finish_work(
+    State(state): State<Gateway>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+    Json(body): Json<Finish>,
+) -> Reply {
+    let actor = state.actor(&headers).await?;
+    Ok(Json(json!(
+        state.store.finish_work(actor, id, body.after).await?
+    )))
 }

@@ -153,6 +153,9 @@ pub struct PolicyChange {
     pub claim_cap: Option<i64>,
     pub monthly_claim_cap: Option<i64>,
     pub projected_payout: Option<i64>,
+    /// `off`, `verified` or `comparison`.
+    pub auto_refund: Option<String>,
+    pub auto_refund_daily: Option<i64>,
     pub reason: String,
 }
 
@@ -623,6 +626,7 @@ impl Store {
                 change.claim_cap,
                 change.monthly_claim_cap,
                 change.projected_payout,
+                change.auto_refund_daily,
             ]
             .into_iter()
             .flatten()
@@ -632,13 +636,23 @@ impl Store {
                 "limits must be nonnegative and the rate at least 1",
             ));
         }
+        if change
+            .auto_refund
+            .as_deref()
+            .is_some_and(|mode| !matches!(mode, "off" | "verified" | "comparison"))
+        {
+            return Err(Error::Invalid(
+                "automatic refunds must be off, verified or comparison",
+            ));
+        }
         let mut tx = self.0.begin().await.map_err(database_error)?;
         lock_admin(&mut tx, actor).await?;
         let before = policy(&mut tx, actor.org_id).await?;
         sqlx::query(
             "UPDATE organizations SET rpm=COALESCE($2,rpm),daily_budget=COALESCE($3,daily_budget),
              user_daily_budget=COALESCE($4,user_daily_budget),claim_cap=COALESCE($5,claim_cap),
-             monthly_claim_cap=COALESCE($6,monthly_claim_cap),projected_payout=COALESCE($7,projected_payout)
+             monthly_claim_cap=COALESCE($6,monthly_claim_cap),projected_payout=COALESCE($7,projected_payout),
+             auto_refund=COALESCE($8,auto_refund),auto_refund_daily=COALESCE($9,auto_refund_daily)
              WHERE id=$1",
         )
         .bind(actor.org_id)
@@ -648,6 +662,8 @@ impl Store {
         .bind(change.claim_cap)
         .bind(change.monthly_claim_cap)
         .bind(change.projected_payout)
+        .bind(change.auto_refund)
+        .bind(change.auto_refund_daily)
         .execute(&mut *tx)
         .await
         .map_err(database_error)?;
@@ -815,7 +831,8 @@ impl Store {
 pub(crate) async fn policy(tx: &mut Tx<'_>, org: Uuid) -> Result<Value, Error> {
     let row: Json<Value> = sqlx::query_scalar(
         "SELECT jsonb_build_object('rpm',rpm,'daily_budget',daily_budget,'user_daily_budget',user_daily_budget,
-         'claim_cap',claim_cap,'monthly_claim_cap',monthly_claim_cap,'projected_payout',projected_payout)
+         'claim_cap',claim_cap,'monthly_claim_cap',monthly_claim_cap,'projected_payout',projected_payout,
+         'auto_refund',auto_refund,'auto_refund_daily',auto_refund_daily)
          FROM organizations WHERE id=$1",
     )
     .bind(org)

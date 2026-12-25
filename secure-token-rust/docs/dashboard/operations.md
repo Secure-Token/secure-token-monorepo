@@ -43,7 +43,7 @@ Continue only if it prints `readable` and a size above zero.
 3. Build. This does not touch the running containers: `docker compose @dc build api worker`
 4. Stop writers, so the backup is complete: `docker compose @dc stop api worker`
 5. Back up as above.
-6. Start: `docker compose @dc up -d --no-build`. The API applies migration 5 at startup. It only adds tables and columns.
+6. Start: `docker compose @dc up -d --no-build`. The API applies migrations 5 and 6 at startup. They only add tables, columns and indexes.
 7. Check readiness, then open `http://127.0.0.1:8080/` and sign in with your own key.
 
 To make invitation links and IDE settings use your Tailscale address, set `ST_PUBLIC_URL=https://<device>.<tailnet>.ts.net` in `.env.smoke` and repeat step 6. If you do not set it, open the dashboard through that address when you invite someone.

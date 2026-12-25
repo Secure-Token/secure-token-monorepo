@@ -18,6 +18,7 @@ macro_rules! files {
 const FILES: &[(&str, &str)] = files![
     "app.css",
     "main.js",
+    "work.js",
     "api.js",
     "ui.js",
     "overview.js",
