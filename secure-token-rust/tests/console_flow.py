@@ -427,7 +427,7 @@ def exercise(base, owner_key, stranger_key, upstream, sql):
         if services["jobs"]["worker"]:
             break
         time.sleep(0.5)
-    assert services["jobs"]["worker"]["runner_mode"] == "manual" and services["jobs"]["migration"] == 5
+    assert services["jobs"]["worker"]["runner_mode"] == "manual" and services["jobs"]["migration"] == 6
     assert all(c["matches"] for c in services["memory"]["collections"])
     assert upstream not in json.dumps(services)
 

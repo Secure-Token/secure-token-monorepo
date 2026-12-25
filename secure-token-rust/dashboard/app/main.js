@@ -2,6 +2,7 @@
 import { app, api, post, loadMe, setScope, failure } from './api.js';
 import { h, form, note, message, role, copy, empty, when } from './ui.js';
 import overview from './overview.js';
+import work from './work.js';
 import people from './people.js';
 import projects from './projects.js';
 import keys from './keys.js';
@@ -16,6 +17,7 @@ import audit from './audit.js';
 /** @type {[string, string, (path: string[]) => any][]} */
 const PAGES = [
   ['overview', 'Overview', overview],
+  ['work', 'Protected work', work],
   ['people', 'Teams and people', people],
   ['projects', 'Projects', projects],
   ['keys', 'Keys and IDE setup', keys],

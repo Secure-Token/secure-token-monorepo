@@ -3776,6 +3776,18 @@
                     "type": "integer",
                     "format": "int64"
                   },
+                  "auto_refund": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "verified",
+                      "comparison"
+                    ]
+                  },
+                  "auto_refund_daily": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
                   "reason": {
                     "type": "string"
                   }
@@ -3844,6 +3856,286 @@
       "get": {
         "summary": "Live state of dependencies, queues and the worker",
         "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/work": {
+      "get": {
+        "summary": "List your protected work",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Start protected work and cover your next requests",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "project_id",
+                  "goal",
+                  "folder",
+                  "checks",
+                  "before"
+                ],
+                "properties": {
+                  "project_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "goal": {
+                    "type": "string"
+                  },
+                  "folder": {
+                    "type": "string"
+                  },
+                  "checks": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "path"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "exists",
+                            "contains",
+                            "changed"
+                          ]
+                        },
+                        "path": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "before": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "exists"
+                      ],
+                      "properties": {
+                        "exists": {
+                          "type": "boolean"
+                        },
+                        "hash": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "SHA-256 of the file, or null when it does not exist"
+                        },
+                        "matches": {
+                          "type": "boolean",
+                          "description": "The file contains the text of its check"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/work/{id}": {
+      "get": {
+        "summary": "Read your protected work",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      },
+      "delete": {
+        "summary": "Stop protected work without a refund",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/work/{id}/finish": {
+      "post": {
+        "summary": "Compare before and after, then refund or send to review",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "after"
+                ],
+                "properties": {
+                  "after": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "exists"
+                      ],
+                      "properties": {
+                        "exists": {
+                          "type": "boolean"
+                        },
+                        "hash": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "SHA-256 of the file, or null when it does not exist"
+                        },
+                        "matches": {
+                          "type": "boolean",
+                          "description": "The file contains the text of its check"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful response"

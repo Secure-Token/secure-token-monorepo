@@ -125,6 +125,7 @@ const MATRIX = [
   ['Read a feature-group note', 'If in the group', 'If in the group', 'If in the group', 'Ends as soon as someone leaves the group'],
   ['See usage', 'Own', 'Own', 'Everyone', 'A team lead also sees requests made in the team’s projects'],
   ['Verify someone else’s task', 'No', 'In their projects', 'No', 'Never your own task'],
+  ['Use protected work', 'In their projects', 'In their projects', 'In their projects', 'Refunded automatically within the limits, otherwise a reviewer decides'],
   ['Review a claim', 'No', 'Yes', 'No', 'Never your own claim'],
   ['Manage people, projects, keys’ limits, models', 'No', 'No', 'Yes', 'Changing a project also needs membership of it'],
   ['Change limits and move simulated tokens', 'No', 'No', 'Yes', 'Every change is audited'],

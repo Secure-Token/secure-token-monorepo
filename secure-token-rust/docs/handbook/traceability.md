@@ -52,5 +52,7 @@ Open policy inputs include claim-window changes, the scope of eligible retries, 
 ### Dashboard update
 R1, R4, R5, R6 and R7 now have dashboard and API coverage for teams, invitations, sessions, limits, reports, provenance, review and audit. Migration 0005 adds the schema. See the [dashboard record](../dashboard/README.md) and its [verification results](../dashboard/verification.md).
 
+R6 now also has protected work: a before and after file comparison with bounded automatic refunds. Migration 0006 adds the schema and `tests/work_flow.py` covers it. See [claims and ledger](claims-ledger.md).
+
 ### Review workflow update
 R6 and R7 now include [scoped notes, coordinated task runs and candidate capture](../decision-memory.md). Migration 0004, the gateway task modules, the snapshot job store and the worker implement these paths. The HTTP fixture checks group removal, expiry, three-stage handoff, stale capture and pending evidence denial. Application execution requires the separate isolated runner.

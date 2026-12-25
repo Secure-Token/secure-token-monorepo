@@ -14,7 +14,7 @@ A person signs in with their own virtual key. The gateway exchanges it for an op
 
 ## Features
 
-UI paths are under `dashboard/app/`. Routes are in `crates/st-api/src/console.rs` unless they existed before. SQL is in `crates/st-store/src/`. New schema is in `migrations/0005_console.sql`. "console" is `tests/console_flow.py`, "browser" is `tests/browser_flow.py`, "task" is `tests/task_flow.py`, "e2e" is `tests/e2e.py`.
+UI paths are under `dashboard/app/`. Routes are in `crates/st-api/src/console.rs` unless they existed before. SQL is in `crates/st-store/src/`. New schema is in `migrations/0005_console.sql`. Protected work is in `migrations/0006_protected_work.sql`. "console" is `tests/console_flow.py`, "work" is `tests/work_flow.py`, "browser" is `tests/browser_flow.py`, "task" is `tests/task_flow.py`, "e2e" is `tests/e2e.py`.
 
 | Feature | UI | Main API | Schema | Tests | State and gap |
 | --- | --- | --- | --- | --- | --- |
@@ -29,6 +29,7 @@ UI paths are under `dashboard/app/`. Routes are in `crates/st-api/src/console.rs
 | Memory search, records, inspector | `memory.js` | `/api/projects/{p}/memory` | `memory_records` | console, browser, task | Verified. Automatic indexing after a merge is planned |
 | Decision notes | `memory.js`, `tasks.js` | `/api/tasks/{id}/decision-notes` | `decision_notes` | console, browser, task | Verified |
 | Agent tasks | `tasks.js` | `/api/tasks/*` | `agent_tasks` | browser, task | Verified. Drafts are text. Editing files and running commands stays in the IDE |
+| Protected work | `work.js` | `/api/work/*` | `protected_work`, `claims`, `execution_evidence` | work, browser | Verified with a model fixture. Not yet tried with a real Cline session |
 | Claims, review, appeal | `claims.js` | `/api/claims/*` | `claims`, `execution_evidence` | console, browser, e2e | Verified for manual evidence. Appeals are covered by the store rules, not by a browser journey |
 | Trusted test execution | `services.js` | `/api/requests/{id}/snapshot-jobs` | `snapshot_jobs` | task | Partial. `deploy/runner/runner.py` exists, but no isolated runner has been deployed or proven |
 | Services and queues | `services.js` | `/api/services` | `worker_heartbeats` | console, browser | Verified |

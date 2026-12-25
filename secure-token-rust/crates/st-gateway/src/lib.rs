@@ -28,6 +28,7 @@ use uuid::Uuid;
 mod compression;
 mod console;
 mod memory_routes;
+mod outcome;
 pub mod protocol;
 mod tasks;
 
@@ -316,13 +317,23 @@ impl Gateway {
             mode,
         )?;
         st_core::redact(&mut body);
-        let project = project_scope(&self.store, actor, &headers).await?;
+        let mut project = project_scope(&self.store, actor, &headers).await?;
+        let mut contract_ref = contract_scope(&headers)?;
+        if task.is_none() && contract_ref.is_none() {
+            // Open protected work covers this person's requests, so an IDE needs no contract or project IDs.
+            // Headers that name another project always win.
+            if let Some((id, contract, version)) = self.store.covering_work(actor).await? {
+                if project.as_ref().is_none_or(|p| p.id == id) {
+                    project = Some(self.store.project(actor, id).await?);
+                    contract_ref = Some((contract, version));
+                }
+            }
+        }
         if let Some(t) = task.as_ref() {
             if project.as_ref().map(|p| &p.current_commit) != Some(&t.commit) {
                 return Err(Error::Conflict);
             }
         }
-        let contract_ref = contract_scope(&headers)?;
         let mut task_prompt = None;
         let contract_hash = if let Some((id, version)) = contract_ref {
             let project = project
@@ -494,6 +505,8 @@ impl Gateway {
         } else if let Some(fields) = body.as_object_mut() {
             fields.remove("stream_options");
         }
+        let mut watch =
+            outcome::Watch::new(&body).filter(|_| task.is_none() && contract_ref.is_some());
         let upstream = self.send(actor, id, candidates, body).await;
         let (candidate, response) = match upstream {
             Ok(value) => value,
@@ -524,6 +537,7 @@ impl Gateway {
                 mode,
                 input_estimate,
                 session: session.map(str::to_owned),
+                watch,
             };
             return Ok(compression::report(stream_response(job), saved));
         }
@@ -551,6 +565,10 @@ impl Gateway {
             input_estimate,
             estimate(&response["choices"][0]["message"]),
         );
+        if let Some(watch) = &mut watch {
+            watch.see(&response["choices"][0]["message"]);
+            watch.save(&self.store, actor.org_id, id).await;
+        }
         if let Some(t) = task {
             t.usage = Some((usage.total()?, source));
         }
@@ -845,6 +863,7 @@ struct StreamJob {
     mode: Mode,
     input_estimate: i64,
     session: Option<String>,
+    watch: Option<outcome::Watch>,
 }
 
 fn stream_response(job: StreamJob) -> Response {
@@ -881,6 +900,7 @@ impl StreamJob {
             mode,
             input_estimate,
             session,
+            mut watch,
         } = self;
         let mut state = StreamState::new(format!("msg-st-{id}"));
         let mut buffer = Vec::new();
@@ -909,6 +929,9 @@ impl StreamJob {
                 terminal_choice |= !frame["choices"][0]["finish_reason"].is_null();
                 let text_delta = &frame["choices"][0]["delta"];
                 if !text_delta.is_null() {
+                    if let Some(watch) = &mut watch {
+                        watch.see(text_delta);
+                    }
                     output_bytes += text_delta.to_string().len() as i64;
                 }
                 let chunk = state.chunk(frame, mode, &candidate.alias);
@@ -932,6 +955,9 @@ impl StreamJob {
             ),
             (None, false) => (None, "unknown"),
         };
+        if let Some(watch) = watch.as_ref().filter(|_| complete) {
+            watch.save(&store, org, id).await;
+        }
         let status = if complete { "completed" } else { "incomplete" };
         let result = store
             .finalize(

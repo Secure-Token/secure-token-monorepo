@@ -14,6 +14,29 @@ The worker moves `submitted` to `review` with the available evidence. An indepen
 
 The A/B/C labels describe design categories. Rust stores the lifecycle state and scored decision. Mere dissatisfaction can initiate a claim. It cannot establish chargeable fault or authorize credit.
 
+## Protected work: comparison and automatic refund
+
+A person states a goal and 1 to 10 checks on the Protected work page: a file exists, contains a text, or is changed. The browser reads those files before the work and again after it. It sends only whether each file exists, its SHA-256 and whether the text was found. `POST /api/work` stores the goal as an approved contract. While it is open, for up to 12 hours, the gateway attaches that project and contract to the person's requests that carry no contract headers. A person has at most one open work item. Headers for another project, and agent tasks, are not affected.
+
+`POST /api/work/{id}/finish` decides everything in one transaction:
+
+1. The server, not the browser, evaluates the checks. `Q` is the share of checks that hold, with confidence 1, and uses the same bands.
+2. At 0.75 or more nothing is refunded. Below that, one claim is created for each eligible request, with before, after and delta evidence.
+3. For each claim the refund is all of the charge below 0.45, or the charge × `1 − Q` from 0.45. Work with 1 of 2 checks met returns half.
+4. The claim limit, monthly limit, reserve rule and a separate daily limit for each person apply. A shortfall gives `settlement_blocked`. Above the daily limit the claim stays in `review`.
+
+Automatic decisions carry `"automatic": true` and `"scoring_version": 2`, and are audited. The manual claim route and its score are unchanged.
+
+| `auto_refund` | A failed comparison is refunded automatically |
+| --- | --- |
+| `comparison`, the default | Always, within the limits |
+| `verified` | Only if the gateway also saw the last tool attempt fail, because the model printed a tool call as text |
+| `off` | Never. A reviewer decides |
+
+In every mode a claim goes to a reviewer when the IDE reported that the person declined an edit.
+
+**Known limit.** The file readings come from the claimant's own browser. A modified client can report a failure that did not happen, and get back tokens it was charged. It cannot get more than it spent, and the limits bound the total. Use `verified` or `off` where that is not acceptable. This does not run builds or tests.
+
 ## Score and payout calculation
 
 Inputs `tests` (T), `semantic` (R), `static_analysis` (S), `delta` (D), and `confidence` are finite values between 0 and 1. `Q = 0.40T + 0.30R + 0.15S + 0.15D`. A failed build or critical finding caps Q at 0.20. Pass is at least 0.75, partial is from 0.45 inclusive to 0.75 exclusive, fail is below 0.45. Unknown fault or confidence below 0.60 stays in review. A platform fault paired with a passing score also stays in review.
@@ -47,4 +70,4 @@ Confirmed model/prompt failures can pause spend on a matching session and invali
 
 The schema handoff distinguishes original model and version, input/output categories, historical pricing schedule and rate, covered usage, evaluation findings, calculation lines, requested/final award and monetary reserve exposure. Use integer token quantities and decimal monetary accounting if pricing is introduced. Preserve policy and pricing versions, units, rounding, and reason codes. The Rust pilot uses one simulated credit denomination. Monthly limits exist, while a full multi-model priced pool and historical reconstruction remain design work.
 
-For automatic simulated approvals, wire independent trusted evidence and verify the complete decision row, causal attribution, measured spend, policy version, caps and sufficient reserve. Keep payment idempotent under retries and send ambiguous evidence to review. Client-uploaded scores, dissatisfaction, and a single model judgment are insufficient as the approval authority.
+Protected work in `comparison` mode is a deliberate exception to the rule below, for simulated tokens and bounded by the limits above. For any other automatic approval, and before tokens have monetary value, wire independent trusted evidence and verify the complete decision row, causal attribution, measured spend, policy version, caps and sufficient reserve. Keep payment idempotent under retries and send ambiguous evidence to review. Client-uploaded scores, dissatisfaction, and a single model judgment are insufficient as the approval authority.

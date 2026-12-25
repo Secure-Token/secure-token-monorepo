@@ -15,6 +15,8 @@ from uuid import uuid4
 
 class Model(BaseHTTPRequestHandler):
     received = []
+    message = None  # a test can choose the next answers
+
     def log_message(self, *_):
         pass
 
@@ -35,9 +37,11 @@ class Model(BaseHTTPRequestHandler):
                 output["choices"][0]["message"]["content"] = "checked plan"
             if "revise ordering" in json.dumps(payload):
                 output["choices"][0]["message"]["content"] = "revised stable export"
+        if self.message and self.path != "/api/embed":
+            output["choices"][0]["message"] = self.message
         if payload.get("stream"):
             frames = [
-                {"id":"test-model","choices":[{"delta":{"role":"assistant","content":"example"},"finish_reason":None}]},
+                {"id":"test-model","choices":[{"delta":self.message or {"role":"assistant","content":"example"},"finish_reason":None}]},
                 {"id":"test-model","choices":[{"delta":{},"finish_reason":"stop"}]},
                 {"id":"test-model","choices":[],"usage":output["usage"]},
             ]

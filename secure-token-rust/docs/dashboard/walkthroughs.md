@@ -21,7 +21,20 @@ This needs three people's parts: a requester, a reviewer who is someone else, an
 
 Work inside the IDE is not captured by itself. When a change is merged, an administrator moves the project to the new commit and someone indexes the content again.
 
-## Claims
+## Protected work: get tokens back when the AI fails
+
+1. Open **Protected work** and choose your project at the top.
+2. Say what the AI should do, and how you will know it worked. For example: this file exists, `src/hello.py`.
+3. Press **Choose folder and start**, and pick the folder that is open in your IDE.
+4. Copy the prompt into Cline. The page shows the covered requests as they arrive.
+5. When the AI stops, press **Check the result**. You see each check with before and after.
+6. If it did not work, press **Finish and get my tokens back**.
+
+You do not copy an ID or add a header. Chrome and Edge remember the folder until you reload the page. Firefox and Safari ask for it again. The page must be open over https or on localhost, because browsers block file fingerprints elsewhere.
+
+An administrator sets when refunds are automatic, and the daily limit, under **Usage and wallet**, **Funding and policy**.
+
+## Claims with your own test evidence
 
 **An ordinary chat is not eligible.** Open it under Usage and wallet, Requests. The Coverage section shows that it has no approved contract. Coverage cannot be added afterwards.
 
