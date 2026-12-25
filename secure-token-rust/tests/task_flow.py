@@ -8,7 +8,7 @@ from uuid import uuid4
 
 
 def exercise(call, base, owner, upstream, received):
-    assert 'id="runAgent"' in call(base,None,"/")[0]
+    assert 'id="runAgent"' in call(base,None,"/classic")[0]
     assert "/api/tasks/{id}/reuse" in call(base,None,"/openapi.json")[0]["paths"]
     def api(path, body=None, key=owner, method=None):
         return call(base, key, "/api/" + path, body, method=method)[0]

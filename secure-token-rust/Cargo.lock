@@ -2702,6 +2702,7 @@ dependencies = [
  "st-telemetry",
  "tokio",
  "tracing",
+ "uuid",
 ]
 
 [[package]]

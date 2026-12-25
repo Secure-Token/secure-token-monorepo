@@ -8,7 +8,11 @@ use sqlx::{postgres::PgPoolOptions, types::Json, FromRow, PgPool, Postgres, Tran
 use st_core::{digest, quality, routing, Error, Principal, Role, Usage};
 use uuid::Uuid;
 
+pub mod admin;
 pub mod claims;
+pub mod invitations;
+pub mod reports;
+pub mod sessions;
 pub mod snapshot_jobs;
 pub mod workspace;
 
@@ -108,6 +112,23 @@ pub fn database_error(error: sqlx::Error) -> Error {
     }
 }
 
+pub(crate) fn parse_role(role: &str) -> Result<Role, Error> {
+    match role {
+        "developer" => Ok(Role::Developer),
+        "org_admin" => Ok(Role::OrgAdmin),
+        "reviewer" => Ok(Role::Reviewer),
+        _ => Err(Error::Unauthorized),
+    }
+}
+
+pub(crate) fn role_name(role: Role) -> &'static str {
+    match role {
+        Role::Developer => "developer",
+        Role::OrgAdmin => "org_admin",
+        Role::Reviewer => "reviewer",
+    }
+}
+
 pub fn token() -> String {
     let mut random = [0_u8; 32];
     OsRng.fill_bytes(&mut random);
@@ -170,19 +191,14 @@ impl Store {
         let entry: Option<(Uuid, Uuid, Uuid, String, i32, i32)> = sqlx::query_as(
             "SELECT k.org_id, k.user_id, k.id, m.role, o.rpm, k.rpm FROM api_keys k
              JOIN memberships m USING (org_id,user_id) JOIN organizations o ON o.id=k.org_id
-             WHERE k.key_hash=$1 AND k.revoked_at IS NULL",
+             WHERE k.key_hash=$1 AND k.revoked_at IS NULL AND m.disabled_at IS NULL",
         )
         .bind(digest(raw))
         .fetch_optional(&self.0)
         .await
         .map_err(database_error)?;
         let (org_id, user_id, key_id, role, org_rpm, key_rpm) = entry.ok_or(Error::Unauthorized)?;
-        let role = match role.as_str() {
-            "developer" => Role::Developer,
-            "org_admin" => Role::OrgAdmin,
-            "reviewer" => Role::Reviewer,
-            _ => return Err(Error::Unauthorized),
-        };
+        let role = parse_role(&role)?;
         Ok((
             Principal {
                 org_id,
@@ -198,25 +214,42 @@ impl Store {
         &self,
         principal: Principal,
         user_id: Uuid,
+        label: Option<&str>,
     ) -> Result<(Uuid, String), Error> {
         if principal.user_id != user_id && principal.role != Role::OrgAdmin {
             return Err(Error::Forbidden);
         }
+        let label = label.map(|text| admin::text(text, 80)).transpose()?;
         let mut tx = self.0.begin().await.map_err(database_error)?;
+        // Locking the membership keeps a key from being issued while access is being removed.
+        let active: Option<bool> = sqlx::query_scalar(
+            "SELECT disabled_at IS NULL FROM memberships WHERE org_id=$1 AND user_id=$2 FOR UPDATE",
+        )
+        .bind(principal.org_id)
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(database_error)?;
+        if active != Some(true) {
+            return Err(Error::NotFound);
+        }
         let id = Uuid::new_v4();
         let secret = token();
-        sqlx::query("INSERT INTO api_keys (id,org_id,user_id,key_hash) VALUES ($1,$2,$3,$4)")
-            .bind(id)
-            .bind(principal.org_id)
-            .bind(user_id)
-            .bind(digest(&secret))
-            .execute(&mut *tx)
-            .await
-            .map_err(database_error)?;
+        sqlx::query(
+            "INSERT INTO api_keys (id,org_id,user_id,key_hash,label) VALUES ($1,$2,$3,$4,$5)",
+        )
+        .bind(id)
+        .bind(principal.org_id)
+        .bind(user_id)
+        .bind(digest(&secret))
+        .bind(label)
+        .execute(&mut *tx)
+        .await
+        .map_err(database_error)?;
         audit(
             &mut tx,
             principal.org_id,
-            json!({"event":"key.created","key_id":id,"actor":principal.user_id}),
+            json!({"event":"key.created","key_id":id,"user":user_id,"actor":principal.user_id}),
         )
         .await?;
         tx.commit().await.map_err(database_error)?;
@@ -321,6 +354,25 @@ impl Store {
                 || user_used.saturating_add(amount) > user_cap)
         {
             return Err(Error::RateLimit);
+        }
+        if let (Some(project), true) = (context.project, amount > 0) {
+            // The organization row lock above serializes this check with every other reservation.
+            let blocked: Option<bool> = sqlx::query_scalar(
+                "SELECT p.daily_budget IS NOT NULL AND $3 + COALESCE((SELECT sum(CASE WHEN r.status='pending'
+                   THEN r.reserved ELSE COALESCE(r.input_tokens,0)+COALESCE(r.output_tokens,0) END)
+                   FROM requests r WHERE r.org_id=p.org_id AND r.project_id=p.id
+                   AND (r.day=(now() AT TIME ZONE 'UTC')::date OR r.status='pending')),0) > p.daily_budget
+                 FROM projects p WHERE p.org_id=$1 AND p.id=$2",
+            )
+            .bind(actor.org_id)
+            .bind(project)
+            .bind(amount)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(database_error)?;
+            if blocked == Some(true) {
+                return Err(Error::RateLimit);
+            }
         }
         let (contract_id, contract_version) = context.contract.unzip();
         if let Some((id, version)) = context.contract {

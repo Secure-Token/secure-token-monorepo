@@ -10,7 +10,7 @@ pub(super) async fn start(
     h: HeaderMap,
     Json(r): Json<Run>,
 ) -> Result<Response, ApiError> {
-    let a = g.key_actor(&h).await?;
+    let a = g.spending_actor(&h).await?;
     let task = load(&g, a, id).await?;
     if task.owner_id != a.user_id {
         return Err(Error::Forbidden.into());

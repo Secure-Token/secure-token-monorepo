@@ -26,6 +26,7 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 mod compression;
+mod console;
 mod memory_routes;
 pub mod protocol;
 mod tasks;
@@ -49,6 +50,8 @@ pub struct OAuth {
     pub client_secret: String,
 }
 
+pub use console::{csrf_token, session_cookie, COOKIE};
+
 pub struct ApiError(pub Error, pub Mode);
 
 impl IntoResponse for ApiError {
@@ -59,7 +62,7 @@ impl IntoResponse for ApiError {
             Error::InsufficientTokens => (402, "insufficient_tokens"),
             Error::Forbidden => (403, "permission_error"),
             Error::NotFound => (404, "not_found_error"),
-            Error::Conflict => (409, "conflict"),
+            Error::Conflict | Error::Blocked(_) => (409, "conflict"),
             Error::RateLimit => (429, "rate_limit_error"),
             Error::Upstream => (502, "api_error"),
             Error::Unavailable => (503, "service_unavailable"),
@@ -157,6 +160,11 @@ impl Gateway {
     }
 
     pub async fn actor(&self, headers: &HeaderMap) -> Result<Principal, Error> {
+        if credential(headers).is_err() {
+            if let Some(cookie) = session_cookie(headers) {
+                return self.console_actor(cookie).await;
+            }
+        }
         let token = credential(headers)?;
         if token.starts_with("sk-st-") {
             return self.key_actor(headers).await;
@@ -296,6 +304,7 @@ impl Gateway {
     ) -> Result<Response, Error> {
         let actor = match task.as_ref() {
             Some(t) => t.actor,
+            // Model routes accept a virtual key only. A browser session cannot be used as an IDE key.
             None => self.key_actor(&headers).await?,
         };
         let session = text_header(&headers, "x-session-id");

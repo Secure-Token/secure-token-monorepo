@@ -4,8 +4,9 @@ use async_trait::async_trait;
 use chrono::Utc;
 use qdrant_client::{
     qdrant::{
-        point_id, Condition, CreateCollectionBuilder, Distance, Filter, PointStruct,
-        QueryPointsBuilder, UpsertPointsBuilder, VectorParamsBuilder,
+        point_id, vectors_config, Condition, CreateCollectionBuilder, DeletePointsBuilder,
+        Distance, Filter, PointStruct, PointsIdsList, QueryPointsBuilder, UpsertPointsBuilder,
+        VectorParamsBuilder,
     },
     Qdrant,
 };
@@ -28,6 +29,8 @@ pub enum Collection {
 }
 
 impl Collection {
+    const ALL: [Self; 4] = [Self::Context, Self::Code, Self::Snapshot, Self::Model];
+
     fn name(self) -> &'static str {
         match self {
             Self::Context => "team_context",
@@ -50,6 +53,7 @@ impl Collection {
 #[async_trait]
 pub trait EmbeddingProvider: Send + Sync {
     async fn embed(&self, input: &str) -> Result<Vec<f32>, Error>;
+    fn model(&self) -> &str;
 }
 
 #[derive(Clone)]
@@ -115,6 +119,10 @@ impl EmbeddingProvider for HttpEmbeddings {
         };
         serde_json::from_value(vector.clone()).map_err(|_| Error::Upstream)
     }
+
+    fn model(&self) -> &str {
+        &self.model
+    }
 }
 
 #[derive(Clone)]
@@ -167,12 +175,7 @@ impl Memory {
     }
 
     pub async fn ensure_collections(&self) -> Result<(), Error> {
-        for collection in [
-            Collection::Context,
-            Collection::Code,
-            Collection::Snapshot,
-            Collection::Model,
-        ] {
+        for collection in Collection::ALL {
             let name = collection.name();
             if !self
                 .qdrant
@@ -198,6 +201,49 @@ impl Memory {
             }
         }
         Ok(())
+    }
+
+    /// Drop the vector of a retired record. The canonical row already blocks retrieval.
+    pub async fn forget(&self, kind: &str, id: Uuid) -> Result<(), Error> {
+        let collection = Collection::ALL
+            .into_iter()
+            .find(|collection| collection.kind() == kind)
+            .ok_or(Error::Invalid("unknown collection"))?;
+        self.qdrant
+            .delete_points(
+                DeletePointsBuilder::new(collection.name())
+                    .points(PointsIdsList {
+                        ids: vec![id.to_string().into()],
+                    })
+                    .wait(true),
+            )
+            .await
+            .map_err(|_| Error::Unavailable)?;
+        Ok(())
+    }
+
+    /// Compare each collection's stored vector size with the configured one, then embed a fixed word.
+    pub async fn health(&self) -> Value {
+        let mut collections = Vec::new();
+        for collection in Collection::ALL {
+            let info = self.qdrant.collection_info(collection.name()).await.ok();
+            let size = info.as_ref().and_then(|info| {
+                let params = info.result.as_ref()?.config.as_ref()?.params.as_ref()?;
+                match params.vectors_config.as_ref()?.config.as_ref()? {
+                    vectors_config::Config::Params(params) => Some(params.size),
+                    vectors_config::Config::ParamsMap(_) => None,
+                }
+            });
+            collections.push(
+                json!({"name":collection.name(),"kind":collection.kind(),"reachable":info.is_some(),
+                "dimensions":size,"matches":size.map(|size| size == self.dimensions as u64)}),
+            );
+        }
+        let started = std::time::Instant::now();
+        let embedded = self.embedding.embed("health").await;
+        json!({"collections":collections,"embedding":{"model":self.embedding.model(),"expected_dimensions":self.dimensions,
+            "reachable":embedded.is_ok(),"dimensions":embedded.map(|v| v.len()).ok(),
+            "latency_ms":started.elapsed().as_millis() as u64}})
     }
 
     async fn vector(&self, input: &str) -> Result<Vec<f32>, Error> {
@@ -280,6 +326,9 @@ impl Memory {
                 )
                 .await
                 .map_err(|_| Error::Unavailable)?;
+            self.store
+                .mark_embedded(actor.org_id, id, self.embedding.model())
+                .await?;
             ids.push(id);
         }
         Ok(ids)

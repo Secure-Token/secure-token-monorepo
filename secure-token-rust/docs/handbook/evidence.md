@@ -29,7 +29,7 @@ The comparator requires schema version 1 on both sides, exact environment and wo
 | `PUT /api/requests/{request}/artifacts/{kind}` | With archive configured, store protected redacted JSON in `pre`, `post`, `response`, `diff` or `logs`. It returns the hash. This alone does not attach an authoritative comparable pair. |
 | `POST /api/projects/{project}/memory` | Index a redacted readable evidence summary in the optional `snapshot` collection. Store the snapshot and source commit references alongside the summary. |
 
-The worker holds a time-limited snapshot lease and allows up to three attempts. It sends the request ID as an idempotency key. It checks the approved commits and the returned pair's comparability before storing the evidence. The endpoint implementation and automatically generating vector summaries are pending. See the [external runner contract](../sandbox-runner.md) and [job storage](../../crates/st-store/src/snapshot_jobs.rs).
+The worker holds a time-limited snapshot lease and allows up to three attempts. It sends the request ID as an idempotency key. It checks the approved commits and the returned pair's comparability before storing the evidence. A runner exists in [deploy/runner](../../deploy/runner/runner.py). Its deployment is unproven, and automatically generated vector summaries are pending. See the [external runner contract](../sandbox-runner.md) and [job storage](../../crates/st-store/src/snapshot_jobs.rs).
 
 ## Target verified capture and diagnostics
 

@@ -126,11 +126,11 @@ def scenario(base, admin, upstream, check_memory):
     duplicate, _ = call(base, admin, "/api/claims", body)
     assert duplicate["id"] == claim["id"]
     claim_path = f"/api/claims/{claim['id']}"
-    for _ in range(60):
+    for _ in range(10):
         stored, _ = call(base, admin, claim_path)
         if stored["state"] == "review":
             break
-        time.sleep(0.15)
+        time.sleep(1)  # Polling uses the same per-minute key limit as the requests below.
     else:
         raise RuntimeError("claim worker did not prepare evidence")
     decision, _ = call(base, reviewer["key"], claim_path + "/review", {

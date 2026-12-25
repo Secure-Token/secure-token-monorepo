@@ -10,6 +10,7 @@ This handbook describes the Rust integration track in the [Secure-Token monorepo
 | Contracts, PRE/POST capture, artifacts, and worker | [Evidence and evaluation](evidence.md) |
 | Eligibility, score, reviewer, credit, appeal, and audit | [Claims and ledger](claims-ledger.md) |
 | Windows, Docker, Ollama, Cline, Tailscale, and cloud | [Deployment and operations](operations.md) |
+| Dashboard features, access, operations and walkthroughs | [Dashboard](../dashboard/README.md) |
 | Verification, features, gaps, and acceptance gates | [Traceability and verification](traceability.md) |
 | Design documents, legacy systems, and decisions | [Sources and legacy lineage](sources.md) |
 | Agent workflows grouped by feature | [Repository skills catalog](../../../docs/skills.md) |

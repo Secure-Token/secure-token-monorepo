@@ -35,7 +35,7 @@ Set-Clipboard -Value ''
 
 Remote teammates use the private HTTPS base URL plus `/v1` and need their own membership, project access, virtual key, and funded simulated wallet. A teammate on a second authorized device should verify the dashboard and a scoped Cline request before the pilot is considered available to the team.
 
-The pilot owner can add a developer through `POST /api/admin/members` with a new UUID as `id`, `developer` as `role`, and the chosen simulated starting balance as `initial_wallet`. Grant project access through `PUT /api/projects/{project}/members/{user}`. Issue that person a key through `POST /api/keys` with their UUID as `user_id`. Send each key privately to its owner.
+The [dashboard](dashboard/walkthroughs.md) is the simplest way to invite a teammate. Without it, the pilot owner can add a developer through `POST /api/admin/members` with a new UUID as `id`, `developer` as `role`, and the chosen simulated starting balance as `initial_wallet`. Grant project access through `PUT /api/projects/{project}/members/{user}`. Issue that person a key through `POST /api/keys` with their UUID as `user_id`. Send each key privately to its owner.
 
 ## How project history and credits fit together
 

@@ -19,6 +19,12 @@
         "type": "http",
         "scheme": "bearer",
         "description": "Access token issued by the configured identity provider."
+      },
+      "BrowserSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "st_session",
+        "description": "Management routes only. Every change also needs the X-CSRF-Token header from GET /api/session. Model routes accept a virtual key only."
       }
     }
   },
@@ -177,6 +183,61 @@
             }
           }
         }
+      },
+      "delete": {
+        "summary": "Withdraw a note saved from an own task",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "individual",
+                "group",
+                "team"
+              ]
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
       }
     },
     "/api/tasks/{id}/coordinate": {
@@ -364,6 +425,39 @@
             "description": "Stale revision or invalid transition"
           }
         }
+      },
+      "get": {
+        "summary": "Own tasks, and for a reviewer those in their projects",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
       }
     },
     "/api/tasks/{id}": {
@@ -918,6 +1012,41 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      },
+      "get": {
+        "summary": "Keys without secrets",
+        "parameters": [
+          {
+            "name": "all",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -951,6 +1080,62 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Edit a key. rpm needs an administrator",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "rpm": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -964,10 +1149,23 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["id", "role"],
+                "required": [
+                  "id",
+                  "role"
+                ],
                 "properties": {
-                  "id": {"type": "string", "format": "uuid"},
-                  "role": {"type": "string", "enum": ["developer", "reviewer", "org_admin"]},
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "developer",
+                      "reviewer",
+                      "org_admin"
+                    ]
+                  },
                   "initial_wallet": {
                     "type": "integer",
                     "format": "int64",
@@ -994,6 +1192,9 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -1018,6 +1219,9 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -1042,6 +1246,9 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -1066,6 +1273,32 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      },
+      "get": {
+        "summary": "Projects the caller may see. access says if they can be opened",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -1107,6 +1340,51 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      },
+      "delete": {
+        "summary": "End project access (administrator)",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -1140,6 +1418,9 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -1164,6 +1445,9 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -1205,6 +1489,9 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -1238,6 +1525,9 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -1279,6 +1569,9 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -1303,6 +1596,9 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       },
@@ -1326,6 +1622,9 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -1359,6 +1658,9 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -1393,6 +1695,9 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -1426,6 +1731,9 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -1450,6 +1758,9 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -1486,6 +1797,9 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -1513,6 +1827,9 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -1549,6 +1866,9 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -1593,6 +1913,9 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -1629,6 +1952,9 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -1665,6 +1991,76 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      },
+      "get": {
+        "summary": "Memory records with provenance",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "history",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -1701,6 +2097,9 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ]
       }
@@ -1714,6 +2113,9 @@
           },
           {
             "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
           }
         ],
         "responses": {
@@ -1759,6 +2161,1708 @@
             "description": "Rate limit exceeded"
           }
         }
+      }
+    },
+    "/api/session": {
+      "get": {
+        "summary": "Signed-in person, projects, CSRF token and deployment features",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Exchange a personal key for an HttpOnly session cookie",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "key"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": []
+      },
+      "delete": {
+        "summary": "End the browser session",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/members": {
+      "get": {
+        "summary": "People the caller may see. Contact, wallet and key counts are for administrators",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/members/{user}": {
+      "put": {
+        "summary": "Edit a profile. Role and active need an administrator. 409 if it would remove the last administrator",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "display_name": {
+                    "type": "string"
+                  },
+                  "contact": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "developer",
+                      "reviewer",
+                      "org_admin"
+                    ]
+                  },
+                  "active": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/teams": {
+      "get": {
+        "summary": "Teams the caller may see",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Create a team (administrator)",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/teams/{team}": {
+      "put": {
+        "summary": "Rename a team (administrator)",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/teams/{team}/members/{user}": {
+      "put": {
+        "summary": "Add to a team or change the place in it (administrator). Grants no project access",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "role"
+                ],
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "member",
+                      "lead"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      },
+      "delete": {
+        "summary": "Remove from a team and from its projects (administrator)",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project}": {
+      "get": {
+        "summary": "Members, groups and settings of a project the caller belongs to",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Change project settings (administrator and project member)",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "repository_url": {
+                    "type": "string"
+                  },
+                  "default_branch": {
+                    "type": "string"
+                  },
+                  "daily_budget": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "clear_daily_budget": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project}/groups": {
+      "post": {
+        "summary": "Create a feature group (administrator)",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project}/groups/{group}": {
+      "put": {
+        "summary": "Rename a feature group (administrator)",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project}/contracts": {
+      "get": {
+        "summary": "Contracts of a project",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project}/memory/{record}": {
+      "get": {
+        "summary": "One record, its audience and why a search can or cannot return it",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "record",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      },
+      "delete": {
+        "summary": "Retire a record and delete its vector (administrator)",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "record",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/admin/invitations": {
+      "get": {
+        "summary": "Invitations, without their tokens",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Create a single-use link token, shown once. No email is sent",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "display_name",
+                  "role",
+                  "team_id",
+                  "initial_wallet"
+                ],
+                "properties": {
+                  "display_name": {
+                    "type": "string"
+                  },
+                  "contact": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "developer",
+                      "reviewer"
+                    ]
+                  },
+                  "team_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "project_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "initial_wallet": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/admin/invitations/{id}": {
+      "delete": {
+        "summary": "Cancel an invitation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/admin/invitations/{id}/reissue": {
+      "post": {
+        "summary": "Replace the link. The earlier one stops working",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/invitations/preview": {
+      "post": {
+        "summary": "What a valid invitation offers",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/invitations/accept": {
+      "post": {
+        "summary": "Create the member and return the first key once",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  },
+                  "display_name": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/models": {
+      "get": {
+        "summary": "Registered models and their last attempt",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/models/{server}/{alias}/probe": {
+      "post": {
+        "summary": "Ask a registered server for its live state and context size",
+        "parameters": [
+          {
+            "name": "server",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "alias",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/admin/models/{server}/{alias}": {
+      "put": {
+        "summary": "Edit a registration (administrator)",
+        "parameters": [
+          {
+            "name": "server",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "alias",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "priority": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "quality": {
+                    "type": "number"
+                  },
+                  "cost_per_million": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "task_tags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/scope": {
+      "get": {
+        "summary": "Check the x-team-id and x-project-id headers for a virtual key",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/limits": {
+      "get": {
+        "summary": "Wallet, holds and limits, and if a reservation would fit",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "amount",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/reports/usage": {
+      "get": {
+        "summary": "Usage from finalized requests, with explicit unattributed rows",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "mine",
+                "permitted"
+              ]
+            }
+          },
+          {
+            "name": "group_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "day",
+                "team",
+                "project",
+                "member",
+                "key",
+                "model",
+                "task",
+                "contract"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "team",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "member",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "model",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/requests": {
+      "get": {
+        "summary": "Requests the caller may see",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "mine",
+                "permitted"
+              ]
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "member",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/requests/{id}": {
+      "get": {
+        "summary": "Attempts, ledger events, evidence and claim eligibility",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/claims/{id}/detail": {
+      "get": {
+        "summary": "Evidence, contract, policy and ledger event of a claim (claimant or reviewer)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/ledger": {
+      "get": {
+        "summary": "Journal entries that touch the caller's wallet, or all for an administrator",
+        "parameters": [
+          {
+            "name": "all",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/admin/treasury": {
+      "get": {
+        "summary": "Account totals, policy and journal checks",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/admin/funding": {
+      "post": {
+        "summary": "Audited, idempotent journal transfer of simulated tokens",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "target",
+                  "amount",
+                  "reason",
+                  "idempotency_key"
+                ],
+                "properties": {
+                  "target": {
+                    "type": "string",
+                    "enum": [
+                      "wallet",
+                      "reserve"
+                    ]
+                  },
+                  "user_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "idempotency_key": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/admin/policy": {
+      "put": {
+        "summary": "Change limits with an audit reason",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "rpm": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "daily_budget": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "user_daily_budget": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "claim_cap": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "monthly_claim_cap": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "projected_payout": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/admin/audit": {
+      "get": {
+        "summary": "Audit records, newest first",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/services": {
+      "get": {
+        "summary": "Live state of dependencies, queues and the worker",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "default": {
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
       }
     }
   }

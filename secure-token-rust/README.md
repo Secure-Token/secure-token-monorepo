@@ -10,6 +10,8 @@ The CLI and `X-Estimated-Input-Tokens-Saved` response header show the approximat
 
 When project memory is configured, chat and tasks select current-commit records under a default 4096-byte serialized record budget, excluding duplicate text from the same path. Tasks can override this with `memory_bytes` including zero. The embedding provider, Qdrant and authorized project scope are required for retrieval. Sharing and response reuse remain opt-in. No global shell hooks, hosted RTK services or BUSL pipeline engine are installed.
 
+The gateway serves the dashboard at `/`. See [features, access and limits](docs/dashboard/README.md), [operations](docs/dashboard/operations.md) and [walkthroughs](docs/dashboard/walkthroughs.md). The earlier console is at `/classic`.
+
 Start with the [agent workspace and hosted deployment guide](docs/agent-workspace.md). The console now supports versioned artifacts, independent criterion review, requester feedback, cost limits and opt-in team publication. The no-charge integration suite uses HTTP fixtures.
 
 Secure-Token proxies requests to registered open-weight model servers, meters usage, and supports contract-bound claims on a simulated token reserve. This workspace stages the Rust migration beside the original Python and TypeScript projects.
@@ -52,6 +54,7 @@ Qdrant defaults to disabled. For the optional memory service use the `memory` Co
 | --- | --- |
 | `DATABASE_URL` | PostgreSQL application connection. Compose derives it from local Postgres settings. |
 | `REDIS_URL` | Redis rate-limit connection. Compose supplies the service URL. |
+| `ST_PUBLIC_URL` | Optional `https://` address other devices use. Invitation links and IDE settings show it. |
 | `ST_BIND` | API listener. Local binary defaults to loopback, container to port 8080 on all interfaces. |
 | `ST_MODEL_ORIGINS` | Operator-supplied allowlist of origins and corresponding `MODEL_KEY_*` names or null. |
 | `ST_QDRANT_URL`, `ST_QDRANT_API_KEY` | Optional Qdrant gRPC URL and credential. |

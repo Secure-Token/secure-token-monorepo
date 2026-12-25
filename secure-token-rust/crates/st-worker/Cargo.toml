@@ -10,4 +10,5 @@ st-sandbox.workspace = true
 st-telemetry.workspace = true
 st-store.workspace = true
 tokio.workspace = true
+uuid.workspace = true
 tracing.workspace = true

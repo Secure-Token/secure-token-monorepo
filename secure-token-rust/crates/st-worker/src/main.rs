@@ -36,6 +36,13 @@ async fn main() -> anyhow::Result<()> {
         Some(redis) => redis.get_connection_manager().await.ok(),
         None => None,
     };
+    let instance = uuid::Uuid::new_v4();
+    let runner_mode = match (&sandbox, std::env::var("ST_SANDBOX_URL")) {
+        (None, _) => "manual",
+        (Some(_), Ok(url)) if !url.is_empty() => "external",
+        (Some(_), _) => "git_metadata",
+    };
+    let mut heartbeat = tokio::time::interval(Duration::from_secs(15));
     let mut recovery = tokio::time::interval(Duration::from_secs(60));
     loop {
         if let Some(runner) = &sandbox {
@@ -52,6 +59,11 @@ async fn main() -> anyhow::Result<()> {
             }
         };
         tokio::select! {
+            _ = heartbeat.tick() => {
+                if let Err(error) = store.heartbeat(instance, runner_mode).await {
+                    tracing::warn!(%error, "worker heartbeat was not recorded");
+                }
+            }
             _ = recovery.tick() => {
                 if let Err(error) = store.recover_incomplete_request().await {
                     tracing::warn!(%error, "stalled request recovery will retry");
