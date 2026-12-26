@@ -16,7 +16,9 @@ The A/B/C labels describe design categories. Rust stores the lifecycle state and
 
 ## Protected work: comparison and automatic refund
 
-A person states a goal and 1 to 10 checks on the Protected work page: a file exists, contains a text, or is changed. The browser reads those files before the work and again after it. It sends only whether each file exists, its SHA-256 and whether the text was found. `POST /api/work` stores the goal as an approved contract. While it is open, for up to 12 hours, the gateway attaches that project and contract to the person's requests that carry no contract headers. A person has at most one open work item. Headers for another project, and agent tasks, are not affected.
+The console calls this **Token refunds**. The code, API and database keep the name protected work.
+
+A person states a goal and 1 to 10 checks on the Token refunds page: a file exists, contains a text, or is changed. The browser reads those files before the work and again after it. It sends only whether each file exists, its SHA-256 and whether the text was found. `POST /api/work` stores the goal as an approved contract. While it is open, for up to 12 hours, the gateway attaches that project and contract to the person's requests that carry no contract headers. A person has at most one open work item. Headers for another project, and agent tasks, are not affected.
 
 `POST /api/work/{id}/finish` decides everything in one transaction:
 

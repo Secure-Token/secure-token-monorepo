@@ -132,7 +132,7 @@ const MATRIX = [
   ['Read an agent draft', 'Own', 'If they may read its memory', 'Own', 'Otherwise the requester writes a summary for the reviewer'],
   ['See usage', 'Own', 'Own', 'Everyone', 'A team lead also sees requests made in the team’s projects'],
   ['Verify someone else’s task', 'No', 'In their projects', 'No', 'Never your own task'],
-  ['Use protected work', 'In their projects', 'In their projects', 'In their projects', 'Refunded automatically within the limits, otherwise a reviewer decides'],
+  ['Ask for a token refund', 'In their projects', 'In their projects', 'In their projects', 'Refunded automatically within the limits, otherwise a reviewer decides'],
   ['Review a claim', 'No', 'Yes', 'No', 'Never your own claim'],
   ['Manage people, projects, keys’ limits, models', 'No', 'No', 'Yes', 'Changing a project also needs membership of it'],
   ['Change limits and move simulated tokens', 'No', 'No', 'Yes', 'Every change is audited'],

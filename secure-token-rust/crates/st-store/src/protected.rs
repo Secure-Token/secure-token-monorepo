@@ -303,7 +303,7 @@ impl Store {
         .map_err(database_error)?;
         if inserted.rows_affected() == 0 {
             return Err(Error::Blocked(
-                "you already have protected work open; check its result or stop it first",
+                "you already have a refund task open; check its result or stop it first",
             ));
         }
         audit(&mut tx, actor.org_id, json!({"event":"work.opened","work":id,"project":new.project_id,"contract":contract,"actor":actor.user_id})).await?;
