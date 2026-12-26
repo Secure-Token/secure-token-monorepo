@@ -101,14 +101,16 @@ async function join(token) {
 
 function scopePicker() {
   const open = app.me.projects.filter(p => p.access);
-  const teams = [...new Map(app.me.projects.map(p => [p.team_id, p.team])).entries()];
-  const team = h('select', { id: 'pick-team', onchange: e => { setScope(e.target.value || null, null); render(); } }, h('option', { value: '' }, 'All teams'), teams.map(([v, t]) => h('option', { value: v }, t)));
+  const teams = [...new Map(app.me.projects.flatMap(p => p.teams).map(t => [t.id, t.name])).entries()];
+  const team = h('select', { id: 'pick-team', onchange: e => { const team = e.target.value || null, here = open.find(p => p.id === app.project);
+    // A project shared by both teams stays open.
+    setScope(team, here?.teams.some(t => t.id === team) ? here.id : null); render(); } }, h('option', { value: '' }, 'All teams'), teams.map(([v, t]) => h('option', { value: v }, t)));
   team.value = teams.some(t => t[0] === app.team) ? app.team : '';
   const pick = h('select', { id: 'pick-project', onchange: e => {
     const chosen = open.find(p => p.id === e.target.value);
-    setScope(chosen ? chosen.team_id : app.team, chosen ? chosen.id : null);
+    setScope(chosen && !chosen.teams.some(t => t.id === app.team) ? (chosen.teams.find(t => t.mine) || chosen.teams[0])?.id || chosen.team_id : app.team, chosen ? chosen.id : null);
     render();
-  } }, h('option', { value: '' }, open.length ? 'Choose a project' : 'No project access'), open.filter(p => !team.value || p.team_id === team.value).map(p => h('option', { value: p.id }, p.name)));
+  } }, h('option', { value: '' }, open.length ? 'Choose a project' : 'No project access'), open.filter(p => !team.value || p.teams.some(t => t.id === team.value)).map(p => h('option', { value: p.id }, p.name)));
   pick.value = app.project || '';
   return h('div', { class: 'top' }, h('label', { for: 'pick-team' }, 'Team', team), h('label', { for: 'pick-project' }, 'Project', pick));
 }

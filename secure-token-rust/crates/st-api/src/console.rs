@@ -1,7 +1,7 @@
 //! Console routes: sign-in, administration, invitations, reports and operations.
 use super::*;
 use axum::{
-    extract::{Query, Request},
+    extract::Request,
     http::{header, HeaderValue, Method},
     middleware::Next,
     response::{IntoResponse, Response},
@@ -283,14 +283,23 @@ pub async fn remove_project_member(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize)]
+struct NewGroup {
+    name: String,
+    team_id: Option<Uuid>,
+}
+
 async fn create_group(
     State(state): State<Gateway>,
     headers: HeaderMap,
     Path(id): Path<Uuid>,
-    Json(body): Json<Name>,
+    Json(body): Json<NewGroup>,
 ) -> Reply {
     let actor = state.actor(&headers).await?;
-    let group = state.store.save_group(actor, id, None, &body.name).await?;
+    let group = state
+        .store
+        .save_group(actor, id, None, &body.name, body.team_id)
+        .await?;
     Ok(Json(json!({"id":group})))
 }
 
@@ -303,7 +312,7 @@ async fn rename_group(
     let actor = state.actor(&headers).await?;
     state
         .store
-        .save_group(actor, id, Some(group), &body.name)
+        .save_group(actor, id, Some(group), &body.name, None)
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

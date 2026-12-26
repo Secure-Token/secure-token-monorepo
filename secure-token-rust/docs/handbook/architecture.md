@@ -27,7 +27,7 @@ Git and GitHub own source state, branches and reviews. The Rust project record n
 3. Authenticate the model request, validate its project scope, check limits, and obtain authorized project records. Try accepted exact reuse if requested. Otherwise reserve spend, choose an upstream, relay the output and finalize metering.
 4. Apply or review the change in a branch. POST records the resulting repository state. Compare equivalent workloads. Accept successful output explicitly when eligible for reuse.
 5. For a disputed covered request, file a claim. The worker prepares evidence. An independent reviewer records findings and causal attribution. The platform scores, checks caps and reserve, then records the decision and any atomic simulated credit.
-6. Record a reasoned appeal when eligible. Surface spend, claims, memory provenance and reserve health in the console. The planned GitHub ingestion pipeline promotes newly indexed commits as the shared development baseline.
+6. Record a reasoned appeal when eligible. Surface spend, claims, memory provenance and reserve health in the console. The [memory sync](../memory/operations.md) promotes newly indexed commits of `main` as the shared baseline.
 
 ## Source map
 
@@ -53,6 +53,9 @@ The [migration](../../migrations/0001_core.sql) is the definitive schema. Organi
 | `accounts`, `journal`, `ledger_entries` view | Funding, usage, wallet and reserve accounts, and paired debit/credit postings. The journal event key is scoped to an organization. The transfer function checks amount, deduplicates and updates balances within the transaction. |
 | `claims`, `claim_jobs`, `execution_evidence`, `snapshot_jobs` | A request can have one insurance claim. PRE/POST are typed evidence persisted as JSON. Jobs have durable state. A successful external pair is tied to the pinned commits and matched workload. |
 | `audit_heads`, `audit_events` | Tenant-scoped chained events and the latest sequence/hash. The verifier recomputes the chain and detects changes against its recorded head. |
+| `memory_documents`, `memory_versions`, `memory_jobs` | Team, group and personal documents, their versions, and the indexing queue. |
+| `project_projections`, `projection_files` | The indexed content of each integrated commit, one of them active. |
+| `context_manifests` | Which documents, versions and commit each request was given. |
 | `memory_records`, `response_cache` | Redacted searchable records with scope and commit, and exact accepted response reuse with source request, commit and invalidation state. |
 
 ## API processes and failure boundaries

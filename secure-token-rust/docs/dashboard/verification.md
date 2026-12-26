@@ -1,5 +1,7 @@
 # Verification
 
+This page records the dashboard as first delivered. Results for collaborative memory, including a new run of these suites, are in the [memory report](../memory/report.md).
+
 Run on 25 December 2026 on Linux with disposable PostgreSQL 16, Redis 7 and Qdrant 1.20.0. The model and embedding servers were local fixtures, so nothing here measures a real model.
 
 | Check | Result |

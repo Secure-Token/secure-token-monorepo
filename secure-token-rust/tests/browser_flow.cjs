@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const SHOTS = process.env.ST_TEST_SHOTS;
 const SHA = 'a'.repeat(40);
 const PAGES = ['overview', 'work', 'people', 'people/members', 'people/invitations', 'people/roles', 'projects', 'keys', 'keys/setup', 'keys/check', 'models', 'usage', 'usage/requests', 'usage/limits',
-  'usage/funding', 'memory', 'memory/records', 'memory/notes', 'memory/map', 'tasks', 'claims', 'services', 'audit'];
+  'usage/funding', 'memory', 'memory/team', 'memory/group', 'memory/personal', 'memory/map', 'tasks', 'claims', 'services', 'audit'];
 const pass = text => console.log('PASS browser: ' + text);
 
 let onFailure = async () => {};
@@ -179,24 +179,24 @@ let onFailure = async () => {};
   await sees(ravi, 'Reviewer’s evidence:');
   await press(asha, 'Refresh');
   await asha.getByLabel('Reason').fill('Meets both criteria');
-  await asha.getByLabel('Publish this summary to project memory').fill('tie_rule_73 keep the order of equal timestamps');
+  await asha.getByLabel('Members of Payments team can read').fill('tie_rule_73 keep the order of equal timestamps');
   await press(asha, 'Save decision');
   await asha.getByRole('heading', { name: 'Accepted' }).waitFor();
-  for (let i = 0; i < 20 && !(await asha.getByText(/^Published to project memory/).count()); i++) { await asha.waitForTimeout(700); await press(asha, 'Refresh'); await settled(asha); }
-  await sees(asha, /^Published to project memory/);
   await asha.getByLabel('Note', { exact: true }).fill('My private reasoning');
   await press(asha, 'Save note');
   await sees(asha, 'Note saved.');
   await shot(asha, 'task');
-  await go(ravi, 'memory');
+  await go(ravi, 'memory/team');
   await ravi.getByLabel('Search for').fill('tie_rule_73');
   await press(ravi, 'Search');
   await ravi.locator('main pre').getByText('tie_rule_73').waitFor();
-  await ravi.locator('main ul button.link').first().click();
-  await box(ravi).getByText('An accepted agent task of another member').or(box(ravi).getByRole('link', { name: /^Task/ })).first().waitFor();
-  await shot(ravi, 'memory-record');
-  for (const page of [ravi, owner]) { await go(page, 'memory/notes'); assert.equal(await page.getByText('My private reasoning').count(), 0); }
-  await go(asha, 'memory/notes');
+  await ravi.locator('main ul a[href*="memory/document"]').first().click();
+  await ravi.getByRole('link', { name: 'An accepted agent task' }).waitFor();
+  await shot(ravi, 'memory-document');
+  for (const page of [ravi, owner]) for (const place of ['personal', 'team']) { await go(page, 'memory/' + place); assert.equal(await page.getByText('My private reasoning').count(), 0); }
+  await go(asha, 'memory/personal');
+
+  await asha.getByRole('region', { name: 'Documents' }).getByRole('link').first().click();
   await sees(asha, 'My private reasoning');
   await go(owner, 'tasks/' + task);
   await sees(owner, 'Your role does not allow this.');

@@ -53,7 +53,7 @@ const bases = () => {
     ...(here ? [{ value: location.origin + '/v1', label: 'This computer' }] : [])];
 };
 
-const scopeHeaders = p => ({ 'x-team-id': p.team_id, 'x-project-id': p.id });
+const scopeHeaders = p => ({ 'x-team-id': p.teams.find(t => t.id === app.team)?.id || p.team_id, 'x-project-id': p.id });
 const needProject = () => empty(app.me.projects.some(p => p.access) ? 'Choose a project at the top of the page. The IDE headers depend on it.' : 'You need project access before you can set up an IDE. Ask an administrator to add you to a project.');
 
 function setup() {

@@ -32,10 +32,13 @@ def exercise(call, base, owner, upstream, received):
     api("admin/members", dict(id=uid, role="reviewer"))
     reviewer = api("keys", {"user_id":uid})["key"]
     config = dict(project_id=p, contract_id=c["id"], contract_version=1, token_limit=5000, max_attempts=3)
-    run = dict(version=0, model="build", agent="engineer", max_tokens=64, memory_bytes=0)
+    run = dict(version=0, model="build", agent="engineer", max_tokens=64, memory_bytes=1024)
     path = "tasks/" + api("tasks", config)["id"]
     refused(404, path, key=reviewer)
     api(f"projects/{p}/members/{uid}", {}, method="PUT")
+    # Every agent run reads project memory first. There is no setting that skips it.
+    for size in (0, 1023, 32769):
+        refused(400, path+"/run", dict(run, memory_bytes=size))
     t = api(path+"/run", run)
     assert t["state"] == "verify" and t["spent"] == 10 and t["artifact"] == "example", t
     refused(409, path+"/run", run)
@@ -70,7 +73,7 @@ def exercise(call, base, owner, upstream, received):
     api(target, dict(own, body="Updated private decision"))
     assert len(api(feed)["notes"]) == 1 and not api(feed,key=reviewer)["notes"]
     shared = dict(own, scope="group", group_id=group, body="Group decision")
-    refused(409, target, shared)
+    refused(403, target, shared)
     grant = dict(group_id=group,user_id=uid,active=True)
     refused(403, members, grant, reviewer)
     api(target, dict(own, scope="team", body="Team decision"))
@@ -104,7 +107,7 @@ def exercise(call, base, owner, upstream, received):
     private = "tasks/" + api("tasks", config, key)["id"]
     t = api(private+"/run", dict(run, model="continue", memory_bytes=3000), key)
     assert received[-1]["model"] == "continue" and note in json.dumps(received[-1])
-    assert t["history"][0]["memory_ids"] == [hits[0]["id"]]
+    assert hits[0]["id"] in t["history"][0]["memory_ids"]
     api(private+"/verify", v, reviewer)
     if port:
         sql(f"UPDATE agent_tasks SET review_until=now() WHERE id='{t['id']}'")
@@ -131,7 +134,7 @@ def exercise(call, base, owner, upstream, received):
     assert not api(feed+"?q=private",key=reviewer)["notes"]
     assert len(api(feed+"?q=private",key=coord_key)["notes"]) == 1
     coordinated="tasks/"+api("tasks",dict(config,token_limit=20000),coord_key)["id"]
-    trace=api(coordinated+"/coordinate",dict(run,team_notes=True,memory_bytes=3000),coord_key)
+    trace=api(coordinated+"/coordinate",dict(run,memory_bytes=3000),coord_key)
     events=[json.loads(line[5:]) for line in trace.splitlines() if line.startswith("data:")]
     assert [x["agent"] for x in events if x["phase"]=="finished"]==["planner","analyst","engineer"],events
     t=api(coordinated,key=coord_key)

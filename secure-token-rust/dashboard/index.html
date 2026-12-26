@@ -87,7 +87,7 @@
           <label>Agent<select id="agent"><option>engineer</option><option>planner</option><option>analyst</option></select></label>
           <label>Hosted alias<input id="alias" value="auto"></label>
           <label>Maximum output tokens<input type="number" id="output" value="1024"></label>
-          <label>Memory bytes (0 disables)<input type="number" id="memoryBytes" value="4096"></label>
+          <label>Memory bytes, 1024 to 32768<input type="number" id="memoryBytes" min="1024" max="32768" value="4096"></label>
         </div>
         <p>Running sends the approved task, any prior draft, feedback and selected context to the configured services. Provider fees may apply.</p>
         <label><input type="checkbox" id="useTeam"> Include team summaries in model requests</label>

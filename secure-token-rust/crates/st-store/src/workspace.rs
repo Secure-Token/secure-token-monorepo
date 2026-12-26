@@ -417,14 +417,20 @@ impl Store {
         actor: Principal,
         project: Uuid,
         user: Uuid,
+        team: Option<Uuid>,
     ) -> Result<(), Error> {
         if actor.role != Role::OrgAdmin {
             return Err(Error::Forbidden);
         }
-        let scope = self.project(actor, project).await?;
+        let teams = self.linked_teams(actor, project).await?;
+        let owner = self.project(actor, project).await?.team_id;
+        let team = team.unwrap_or(owner);
+        if !teams.iter().any(|entry| entry["id"] == json!(team)) {
+            return Err(Error::Invalid("this team does not work in the project"));
+        }
         let mut tx = self.0.begin().await.map_err(database_error)?;
         admin::active_member(&mut tx, actor.org_id, user).await?;
-        admin::grant_project(&mut tx, actor.org_id, scope.team_id, project, user).await?;
+        admin::grant_project(&mut tx, actor.org_id, team, project, user).await?;
         audit(&mut tx, actor.org_id, json!({"event":"project.member_added","project":project,"user":user,"actor":actor.user_id})).await?;
         tx.commit().await.map_err(database_error)?;
         Ok(())
@@ -445,6 +451,19 @@ impl Store {
             return Err(Error::Invalid("invalid commit"));
         }
         let mut tx = self.0.begin().await.map_err(database_error)?;
+        let synced: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM project_projections WHERE org_id=$1 AND project_id=$2 AND state='active')",
+        )
+        .bind(actor.org_id)
+        .bind(project)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(database_error)?;
+        if synced {
+            return Err(Error::Blocked(
+                "this project follows its integrated branch; run memory_sync.py instead",
+            ));
+        }
         let changed = sqlx::query(
             "UPDATE projects SET current_commit=$4 WHERE org_id=$1 AND id=$2 AND current_commit=$3",
         )
@@ -459,6 +478,7 @@ impl Store {
         if changed != 1 {
             return Err(Error::Conflict);
         }
+        memory::touch(&mut tx, actor.org_id, project).await?;
         audit(&mut tx, actor.org_id, json!({"event":"project.commit_advanced","project":project,"from":expected,"to":commit,"actor":actor.user_id})).await?;
         tx.commit().await.map_err(database_error)?;
         Ok(())
@@ -540,17 +560,19 @@ impl Store {
         actor: Principal,
         project: &Project,
         fingerprint: &str,
+        audience: &str,
     ) -> Result<Option<Value>, Error> {
         let value: Option<Json<Value>> = sqlx::query_scalar(
             "SELECT response FROM response_cache c JOIN projects p
             ON (c.org_id,c.project_id,c.commit_sha)=(p.org_id,p.id,p.current_commit)
             WHERE c.org_id=$1 AND c.project_id=$2 AND c.commit_sha=$3 AND c.fingerprint=$4
-            AND approved_at IS NOT NULL AND invalidated_at IS NULL",
+            AND approved_at IS NOT NULL AND invalidated_at IS NULL AND c.audience=$5",
         )
         .bind(actor.org_id)
         .bind(project.id)
         .bind(&project.current_commit)
         .bind(fingerprint)
+        .bind(audience)
         .fetch_optional(&self.0)
         .await
         .map_err(database_error)?;
@@ -564,11 +586,12 @@ impl Store {
         fingerprint: &str,
         id: Uuid,
         mut response: Value,
+        (audience, manifest): (&str, Option<Uuid>),
     ) -> Result<(), Error> {
         st_core::redact(&mut response);
-        sqlx::query("INSERT INTO response_cache (org_id,project_id,commit_sha,fingerprint,request_id,response)
-            VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (org_id,project_id,commit_sha,fingerprint) DO NOTHING")
-            .bind(actor.org_id).bind(project.id).bind(&project.current_commit).bind(fingerprint).bind(id).bind(Json(response))
+        sqlx::query("INSERT INTO response_cache (org_id,project_id,commit_sha,fingerprint,request_id,response,audience,manifest_id)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (org_id,project_id,commit_sha,fingerprint) DO NOTHING")
+            .bind(actor.org_id).bind(project.id).bind(&project.current_commit).bind(fingerprint).bind(id).bind(Json(response)).bind(audience).bind(manifest)
             .execute(&self.0).await.map_err(database_error)?;
         Ok(())
     }
@@ -731,14 +754,13 @@ impl Store {
         project: &Project,
         kind: &str,
         query: &str,
-    ) -> Result<Vec<Uuid>, Error> {
-        sqlx::query_scalar("SELECT r.id FROM searchable_project_memory r
+    ) -> Result<Vec<(Uuid, f32)>, Error> {
+        sqlx::query_as("WITH q AS MATERIALIZED (SELECT memory_query($6) AS q) SELECT r.id,ts_rank(to_tsvector('simple',r.content->>'text'),q.q) AS score FROM searchable_project_memory r
           JOIN projects p ON (r.org_id,r.project_id,r.commit_sha)=(p.org_id,p.id,p.current_commit)
-          JOIN project_members m ON (p.org_id,p.id)=(m.org_id,m.project_id)
+          JOIN project_members m ON (p.org_id,p.id)=(m.org_id,m.project_id), q
           WHERE r.org_id=$1 AND r.project_id=$2 AND m.user_id=$3 AND r.commit_sha=$4 AND r.kind=$5
-            AND r.tombstoned_at IS NULL
-            AND to_tsvector('simple',r.content->>'text') @@ websearch_to_tsquery('simple',$6)
-          ORDER BY ts_rank(to_tsvector('simple',r.content->>'text'),websearch_to_tsquery('simple',$6)) DESC,r.id
+            AND r.tombstoned_at IS NULL AND to_tsvector('simple',r.content->>'text') @@ q.q
+          ORDER BY score DESC,r.id
           LIMIT 40")
             .bind(actor.org_id).bind(project.id).bind(actor.user_id).bind(&project.current_commit).bind(kind).bind(query)
             .fetch_all(&self.0).await.map_err(database_error)

@@ -88,5 +88,5 @@ This creates a new, empty organization. It is not for the pilot.
 | Status 429 | A minute or daily limit. The same page shows the reset time |
 | Status 404 in the IDE | Keys and IDE setup, Connection check. It separates a wrong header from missing project access |
 | Claims stay submitted | Services. The worker is silent if it has not reported for a minute |
-| Memory finds nothing | Services shows the embedding model and vector size. Project records shows if anything is indexed at the current commit |
+| Memory finds nothing | [Memory troubleshooting](../memory/operations.md#when-something-is-wrong) |
 | API stops with a message about a modified migration | A migration file changed, often in its line endings. Restore the original file. Do not edit the database |

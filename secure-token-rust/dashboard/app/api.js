@@ -95,7 +95,9 @@ export async function loadMe() {
   const saved = JSON.parse(sessionStorage.getItem('st-scope') || '{}');
   const project = open.find(p => p.id === (app.project || saved.project)) || (open.length === 1 ? open[0] : null);
   app.project = project?.id || null;
-  app.team = project?.team_id || app.team || saved.team || null;
+  // The chosen team decides whose memory is used. Someone in several teams picks one of them.
+  const mine = (project?.teams || []).filter(t => t.mine), wanted = app.team || saved.team;
+  app.team = project ? (mine.find(t => t.id === wanted) || mine[0] || project.teams[0])?.id || project.team_id : wanted || null;
 }
 
 /** @param {string|null} team @param {string|null} project */
@@ -107,6 +109,8 @@ export function setScope(team, project) {
 
 export const isAdmin = () => app.me?.user.role === 'org_admin';
 export const isReviewer = () => app.me?.user.role === 'reviewer';
+/** The chosen team, when the signed-in person is in it. */
+export const myTeam = () => project()?.teams.find(t => t.mine && t.id === app.team) || null;
 export const project = () => app.me?.projects.find(p => p.id === app.project) || null;
 
 /**

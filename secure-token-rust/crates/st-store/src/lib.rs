@@ -11,6 +11,7 @@ use uuid::Uuid;
 pub mod admin;
 pub mod claims;
 pub mod invitations;
+pub mod memory;
 pub mod protected;
 pub mod reports;
 pub mod sessions;
@@ -32,6 +33,7 @@ pub struct Candidate {
     pub secret_name: Option<String>,
     pub cost_per_million: i64,
     pub quality: f64,
+    pub context_tokens: Option<i32>,
 }
 
 #[derive(FromRow)]
@@ -291,7 +293,7 @@ impl Store {
         tag: &str,
     ) -> Result<Vec<Candidate>, Error> {
         sqlx::query_as(
-            "SELECT m.server_id,m.alias,m.upstream_model,s.base_url,s.secret_name,m.cost_per_million,m.quality
+            "SELECT m.server_id,m.alias,m.upstream_model,s.base_url,s.secret_name,m.cost_per_million,m.quality,m.context_tokens
              FROM models m JOIN model_servers s ON s.org_id=m.org_id AND s.id=m.server_id
              WHERE m.org_id=$1 AND m.enabled AND s.enabled AND ($2='auto' OR m.alias=$2)
              ORDER BY ($3=ANY(m.task_tags)) DESC,(m.quality >= 0.75) DESC,

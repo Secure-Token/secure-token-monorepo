@@ -34,14 +34,15 @@ fn invitation_token() -> String {
 }
 
 // The inviter must still be an active administrator who can reach the project, and the
-// project must still belong to the invited team. Otherwise the grant is no longer valid.
+// invited team must still work in the project. Otherwise the grant is no longer valid.
 const OPEN: &str = "FROM invitations i JOIN organizations o ON o.id=i.org_id
   JOIN teams t ON (t.org_id,t.id)=(i.org_id,i.team_id)
   LEFT JOIN projects p ON (p.org_id,p.id)=(i.org_id,i.project_id)
   JOIN memberships a ON (a.org_id,a.user_id)=(i.org_id,i.created_by)
   WHERE i.token_hash=$1 AND i.accepted_at IS NULL AND i.cancelled_at IS NULL AND i.expires_at>now()
   AND a.role='org_admin' AND a.disabled_at IS NULL
-  AND (i.project_id IS NULL OR (p.team_id=i.team_id AND EXISTS(SELECT 1 FROM project_members pm
+  AND (i.project_id IS NULL OR (EXISTS(SELECT 1 FROM project_teams l WHERE (l.org_id,l.project_id,l.team_id)
+    =(i.org_id,i.project_id,i.team_id) AND l.revoked_at IS NULL) AND EXISTS(SELECT 1 FROM project_members pm
     WHERE (pm.org_id,pm.project_id,pm.user_id)=(i.org_id,i.project_id,i.created_by))))";
 
 impl Store {
@@ -70,7 +71,8 @@ impl Store {
             .map(|v| text(v, 254))
             .transpose()?;
         if let Some(project) = new.project_id {
-            if self.project(actor, project).await?.team_id != new.team_id {
+            let teams = self.linked_teams(actor, project).await?;
+            if !teams.iter().any(|team| team["id"] == json!(new.team_id)) {
                 return Err(Error::Invalid("the project belongs to another team"));
             }
         }

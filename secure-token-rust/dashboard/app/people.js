@@ -11,12 +11,15 @@ export default ([section, team]) => [
   section === 'members' ? members() : section === 'invitations' && isAdmin() ? invitations() : section === 'roles' ? roles() : section === 'team' ? oneTeam(team) : teams(),
 ];
 
+const PLACE = { lead: 'Lead', member: 'Member', viewer: 'Viewer' };
+const PLACES = /** @type {[string, string][]} */ ([['member', 'Member, who writes team memory'], ['viewer', 'Viewer, who only reads it'], ['lead', 'Lead, who also approves documents and sees this team’s usage']]);
+
 function teams() {
   const view = live(async () => {
     const rows = await get('/api/teams');
     return panel('Teams', rows.length ? table([
       { label: 'Team', cell: t => h('a', { href: '#/people/team/' + t.id }, t.name) }, { label: 'People', num: true, cell: t => t.members },
-      { label: 'Projects', num: true, cell: t => t.projects }, { label: 'Your place', cell: t => (t.my_role ? tag('', t.my_role === 'lead' ? 'Lead' : 'Member') : h('span', { class: 'muted' }, 'Not a member')) },
+      { label: 'Projects', num: true, cell: t => t.projects }, { label: 'Your place', cell: t => (t.my_role ? tag('', PLACE[t.my_role]) : h('span', { class: 'muted' }, 'Not a member')) },
       { label: 'Team ID', cell: t => id(t.id, 'Team ID') }], rows, { caption: 'Teams' })
       : empty(isAdmin() ? 'No teams yet. Create one, then add a project to it.' : 'You are not in a team yet.'), {
       actions: isAdmin() ? button('Create team', () => dialog('Create a team', close => form([{ name: 'name', label: 'Team name', required: true, limit: 120 }], 'Create team', async v => { await post('/api/teams', v); close(); view.refresh(); }, { cancel: close })), 'main') : null });
@@ -34,18 +37,18 @@ function oneTeam(team) {
     const outside = everyone.filter(p => p.active && !inside.includes(p));
     const place = p => p.teams.find(t => t.id === team).role;
     const set = (user, next) => put(`/api/teams/${team}/members/${user}`, { role: next });
-    const projects = app.me.projects.filter(p => p.team_id === team);
+    const projects = app.me.projects.filter(p => p.teams.some(t => t.id === team));
     return [panel(it.name, table([
       { label: 'Name', cell: p => p.name }, { label: 'Organization role', cell: p => role(p.role) },
-      { label: 'Place in team', cell: p => (place(p) === 'lead' ? 'Lead' : 'Member') },
+      { label: 'Place in team', cell: p => PLACE[place(p)] },
       ...(isAdmin() ? [{ label: 'Actions', cell: p => h('div', { class: 'actions' },
-        button(place(p) === 'lead' ? 'Make member' : 'Make lead', async () => { await set(p.id, place(p) === 'lead' ? 'member' : 'lead'); view.refresh(); }, 'link'),
-        button('Remove', () => confirm(`Remove ${p.name} from ${it.name}?`, 'They also lose access to every project in this team, starting now. Their past usage stays in reports.', 'Remove from team', async () => { await del(`/api/teams/${team}/members/${p.id}`); await app.render(); }), 'link')) }] : []),
+        button('Change place', () => dialog(`${p.name} in ${it.name}`, close => form([{ name: 'role', label: 'Place in team', type: 'select', options: PLACES, value: place(p) }], 'Save', async v => { await set(p.id, v.role); close(); view.refresh(); }, { cancel: close })), 'link'),
+        button('Remove', () => confirm(`Remove ${p.name} from ${it.name}?`, 'They lose this team’s memory, its feature groups and its projects now, except projects they also reach through another team. Their past usage stays in reports.', 'Remove from team', async () => { await del(`/api/teams/${team}/members/${p.id}`); await app.render(); }), 'link')) }] : []),
     ], inside, { caption: 'Team members' }), { actions: isAdmin() ? [
       button('Rename', () => dialog('Rename team', close => form([{ name: 'name', label: 'Team name', value: it.name, required: true, limit: 120 }], 'Save name', async v => { await put('/api/teams/' + team, v); close(); await app.render(); }, { cancel: close }))),
       outside.length ? button('Add person', () => dialog(`Add someone to ${it.name}`, close => form([
         { name: 'user', label: 'Person', type: 'select', options: outside.map(p => [p.id, p.name]) },
-        { name: 'role', label: 'Place in team', type: 'select', options: [['member', 'Member'], ['lead', 'Lead, who can also see this team’s usage']] },
+        { name: 'role', label: 'Place in team', type: 'select', options: PLACES },
         note('', 'This does not grant project access. Add them to a project from the project page.')], 'Add person', async v => { await set(v.user, v.role); close(); view.refresh(); }, { cancel: close }))) : null] : null }),
     panel('Projects in this team', projects.length ? h('ul', { class: 'links' }, projects.map(p => h('li', null, p.access ? h('a', { href: '#/projects/' + p.id }, p.name) : p.name, p.access ? null : h('span', { class: 'muted' }, 'You are not a member of this project'))))
       : empty('No projects in this team that you can see.'))];
@@ -94,7 +97,7 @@ function invitations() {
   const view = live(async () => {
     const [rows, teams] = await Promise.all([get('/api/admin/invitations'), get('/api/teams')]);
     const open = app.me.projects.filter(p => p.access);
-    const choices = [...open.map(p => /** @type {[string, string]} */ ([`${p.team_id}/${p.id}`, `${p.team}: ${p.name}`])), ...teams.map(t => /** @type {[string, string]} */ ([`${t.id}/`, `${t.name}: no project yet`]))];
+    const choices = [...open.flatMap(p => p.teams.map(t => /** @type {[string, string]} */ ([`${t.id}/${p.id}`, `${t.name}: ${p.name}`]))), ...teams.map(t => /** @type {[string, string]} */ ([`${t.id}/`, `${t.name}: no project yet`]))];
     return panel('Invitations', rows.length ? table([
       { label: 'Name', cell: i => [i.display_name, i.contact ? h('div', { class: 'muted small' }, i.contact) : null] }, { label: 'State', cell: i => tag(i.state) },
       { label: 'Role', cell: i => role(i.role) }, { label: 'Access', cell: i => [i.team, i.project ? ': ' + i.project : ''] },
@@ -120,9 +123,13 @@ function invitations() {
 
 const MATRIX = [
   ['Use models with a personal key', 'Yes', 'Yes', 'Yes', 'Needs wallet balance'],
-  ['Read project memory and team notes', 'In their projects', 'In their projects', 'In their projects', 'Needs project membership, including for administrators'],
-  ['Read a private note', 'Only its author', 'Only its author', 'Only its author', 'No role overrides this'],
-  ['Read a feature-group note', 'If in the group', 'If in the group', 'If in the group', 'Ends as soon as someone leaves the group'],
+  ['Read project memory', 'In their projects', 'In their projects', 'In their projects', 'Needs project membership, including for administrators'],
+  ['Read a personal document', 'Only its author', 'Only its author', 'Only its author', 'No role overrides this'],
+  ['Read team memory', 'If in the team', 'If in the team', 'If in the team', 'Also needs access to the project'],
+  ['Read feature-group memory', 'If in the group', 'If in the group', 'If in the group', 'Ends as soon as someone leaves the group or its team'],
+  ['Write team or group memory', 'If in it', 'If in it', 'If in it', 'Not as a team viewer'],
+  ['Approve a team document', 'As team lead', 'As team lead', 'If in the team', 'Never their own. A group document needs another group member'],
+  ['Read an agent draft', 'Own', 'If they may read its memory', 'Own', 'Otherwise the requester writes a summary for the reviewer'],
   ['See usage', 'Own', 'Own', 'Everyone', 'A team lead also sees requests made in the team’s projects'],
   ['Verify someone else’s task', 'No', 'In their projects', 'No', 'Never your own task'],
   ['Use protected work', 'In their projects', 'In their projects', 'In their projects', 'Refunded automatically within the limits, otherwise a reviewer decides'],
