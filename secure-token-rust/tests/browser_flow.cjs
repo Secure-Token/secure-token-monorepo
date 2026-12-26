@@ -5,7 +5,7 @@ const fs = require('node:fs');
 
 const SHOTS = process.env.ST_TEST_SHOTS;
 const SHA = 'a'.repeat(40);
-const PAGES = ['overview', 'work', 'people', 'people/members', 'people/invitations', 'people/roles', 'projects', 'keys', 'keys/setup', 'keys/check', 'models', 'usage', 'usage/requests', 'usage/limits',
+const PAGES = ['overview', 'work', 'work/how', 'people', 'people/members', 'people/invitations', 'people/roles', 'projects', 'keys', 'keys/setup', 'keys/check', 'models', 'usage', 'usage/requests', 'usage/limits',
   'usage/funding', 'memory', 'memory/team', 'memory/group', 'memory/personal', 'memory/map', 'tasks', 'claims', 'services', 'audit'];
 const pass = text => console.log('PASS browser: ' + text);
 
@@ -253,7 +253,7 @@ let onFailure = async () => {};
   await sees(owner, 'No runner. Tests are not run automatically');
   pass('audited funding, audit chain and live service state');
 
-  // Protected work: the files are compared and the tokens come back, with no IDs to copy
+  // Token refunds: the files are compared and the tokens come back, with no IDs to copy
   const disk = files => asha.evaluate(files => {
     const missing = () => { throw new DOMException('missing', 'NotFoundError'); };
     const dir = (name, at) => ({ name, getDirectoryHandle: async part => (Object.keys(files).some(f => f.startsWith(at + part + '/')) ? dir(part, at + part + '/') : missing()),
@@ -262,7 +262,7 @@ let onFailure = async () => {};
     window.disk = files;
   }, files);
   const wallet = async () => (await asha.evaluate(() => fetch('/api/work').then(r => r.json())))[0];
-  const say = () => fetch(base + '/v1/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + ashaKey, 'Content-Type': 'application/json' },
+  const say = (extra = {}) => fetch(base + '/v1/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + ashaKey, 'Content-Type': 'application/json', ...extra },
     body: JSON.stringify({ model: 'pilot', stream: true, max_tokens: 100, messages: [{ role: 'user', content: 'Create src/hello.py' }], tools: [{ type: 'function', function: { name: 'editor', parameters: { type: 'object' } } }] }) }).then(r => r.text());
   await go(asha, 'work');
   await disk({ 'README.md': 'hi' });
@@ -279,7 +279,7 @@ let onFailure = async () => {};
   await asha.getByLabel('Text it must contain').fill('Hello from Secure-Token');
   await shot(asha, 'work-start');
   await press(asha, 'Choose folder and start');
-  await sees(asha, 'Protection is on');
+  await sees(asha, 'Refund cover is on');
   await say();
   await asha.locator('.figures dd').getByText('10', { exact: true }).waitFor();
   await shot(asha, 'work-open');
@@ -295,16 +295,41 @@ let onFailure = async () => {};
   await go(asha, 'claims/' + (await wallet()).claims[0].id);
   await sees(asha, 'Automatic comparison of the files before and after');
   await shot(asha, 'work-claim');
+  // An old contract header in the IDE sends the request elsewhere. The page says so instead of saying that nothing arrived.
+  const old = await asha.evaluate(async () => { const { rows } = await fetch('/api/requests?scope=mine').then(r => r.json()); return fetch('/api/requests/' + rows[0].id).then(r => r.json()); });
+  const team = await asha.evaluate(id => fetch('/api/session').then(r => r.json()).then(me => me.projects.find(p => p.id === id).team_id), old.project_id);
+  await go(asha, 'work');
+  await disk({ 'README.md': 'hi' });
+  await asha.getByLabel('What should the AI do?').fill('Create src/other.py');
+  await asha.getByLabel('File', { exact: true }).fill('src/other.py');
+  await press(asha, 'Choose folder and start');
+  await sees(asha, 'Nothing has arrived yet.');
+  await say({ 'x-team-id': team, 'x-project-id': old.project_id, 'x-contract-id': old.contract_id, 'x-contract-version': String(old.contract_version) });
+  await sees(asha, 'but not linked to this task');
+  await shot(asha, 'work-unlinked');
+  await press(asha, 'Check the result');
+  await press(box(asha), 'Finish and get my tokens back');
+  await box(asha).getByText('but not linked to this task').waitFor();
+  await press(box(asha), 'Close');
+  // The menu has one entry for refunds and claims, and old addresses still open
+  assert.equal(await asha.locator('nav[aria-label=Main]').getByText('Insurance').count(), 0);
+  await go(asha, 'claims');
+  assert.equal(await asha.locator('nav[aria-label=Main] [aria-current=page]').innerText(), 'Token refunds');
+  assert.equal(await asha.locator('.tabs [aria-current=page]').innerText(), 'My claims');
+  await shot(asha, 'work-claims');
+  await asha.locator('.tabs').getByText('How it works').click();
+  await sees(asha, 'How much you get back');
+  await shot(asha, 'work-how');
   // A page reload forgets the folder, so it is asked for again. Work that succeeded is not refunded.
   await go(asha, 'work');
   await disk({ 'README.md': 'hi' });
   await asha.getByLabel('What should the AI do?').fill('Create src/hello.py');
   await asha.getByLabel('File', { exact: true }).fill('src/hello.py');
   await press(asha, 'Choose folder and start');
-  await sees(asha, 'Protection is on');
+  await sees(asha, 'Refund cover is on');
   await say();
   await asha.reload();
-  await sees(asha, 'Protection is on');
+  await sees(asha, 'Refund cover is on');
   await disk({ 'src/hello.py': 'print()' });
   await press(asha, 'Check the result');
   await sees(asha, 'Every check passes, so nothing is refunded.');
@@ -312,7 +337,7 @@ let onFailure = async () => {};
   await closed(asha);
   await sees(asha, 'Worked');
   await shot(asha, 'work-history');
-  pass('protected work: field errors, live count, comparison, refund, reload and a passing result');
+  pass('token refunds: field errors, live count, comparison, refund, reload and a passing result');
 
   // Every page for every role: no script errors, no sideways scroll on a phone
   const look = async (page, name) => {

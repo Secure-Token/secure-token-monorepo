@@ -1,6 +1,7 @@
 // @ts-check
 import { get, post, isReviewer } from './api.js';
 import { h, live, panel, heading, table, form, button, empty, note, facts, number, tag, when, dialog, id } from './ui.js';
+import { head } from './work.js';
 
 const LABEL = 'Credits are simulated service credits. They are not insurance, money or tokens returned by a provider.';
 const WEIGHTS = { tests: 0.4, semantic: 0.3, static_analysis: 0.15, delta: 0.15 };
@@ -10,19 +11,13 @@ const ORIGIN = { computed: 'Computed by the gateway', worker: 'Captured by the w
 /** @param {string[]} path */
 export default ([open]) => (open ? detail(open) : list());
 
-const list = () => [heading('Insurance', LABEL, isReviewer() ? null : h('a', { class: 'button', href: '#/work' }, 'Start protected work')),
-  isReviewer() ? null : note('', 'The easy way is ', h('a', { href: '#/work' }, 'Protected work'), '. It compares your files before and after, files the claim and refunds you. You do not copy any IDs. The steps below are for claims with your own test evidence.'),
-  live(async () => {
-    const rows = await get('/api/claims');
-    return panel(isReviewer() ? 'Claims in the organization' : 'Your claims', rows.length ? table([
-      { label: 'Claim', cell: c => h('a', { href: '#/claims/' + c.id, class: 'id' }, c.id.slice(0, 8)) }, { label: 'State', cell: c => tag(c.state) }, { label: 'Credited', num: true, cell: c => number(c.credited) },
-      { label: 'Filed', cell: c => when(c.submitted_at) }, { label: 'Request', cell: c => id(c.request_id, 'Request ID') }], rows, { caption: 'Claims' })
-      : empty(isReviewer() ? 'No claims to review.' : 'You have no claims. File one from a covered request that failed its contract.', isReviewer() ? null : h('a', { href: '#/usage/requests' }, 'Open your requests')));
-  }),
-  panel('When a request can be claimed', [h('ol', null, [
-    'The request was made during protected work, or with an approved contract’s headers. Coverage cannot be added afterwards.', 'It completed, and the model server reported its token usage.', 'The claim is filed within 24 hours, once for each request.',
-    'Evidence from before and after the change is comparable: same environment and same workload.', 'Protected work is refunded automatically within the limits an administrator sets. In every other case a reviewer who is not the claimant decides. Any credit comes from the reserve and is recorded once in the ledger.'].map(t => h('li', null, t))),
-  h('p', { class: 'muted small' }, 'An IDE chat outside protected work has no contract, so it cannot be claimed. Claims are never approved by the model.')])].filter(Boolean);
+const list = () => [...head('#/claims'), live(async () => {
+  const rows = await get('/api/claims');
+  return panel(isReviewer() ? 'Claims in the organization' : 'Your claims', rows.length ? table([
+    { label: 'Claim', cell: c => h('a', { href: '#/claims/' + c.id, class: 'id' }, c.id.slice(0, 8)) }, { label: 'State', cell: c => tag(c.state) }, { label: 'Credited', num: true, cell: c => number(c.credited) },
+    { label: 'Filed', cell: c => when(c.submitted_at) }, { label: 'Request', cell: c => id(c.request_id, 'Request ID') }], rows, { caption: 'Claims' })
+    : empty(isReviewer() ? 'No claims to review.' : 'You have no claims yet. They appear here after a failed task.', isReviewer() ? null : h('a', { href: '#/work' }, 'Get a refund')));
+})];
 
 /** @param {string} claim */
 const detail = claim => live(async () => {

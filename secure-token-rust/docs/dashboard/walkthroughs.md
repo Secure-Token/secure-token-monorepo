@@ -21,9 +21,9 @@ This needs three people's parts: a requester, a reviewer who is someone else, an
 
 Work inside the IDE is not captured by itself. When a change is merged into `main`, the [memory sync](../memory/operations.md) updates project memory.
 
-## Protected work: get tokens back when the AI fails
+## Token refunds: get tokens back when the AI fails
 
-1. Open **Protected work** and choose your project at the top.
+1. Open **Token refunds** and choose your project at the top.
 2. Say what the AI should do, and how you will know it worked. For example: this file exists, `src/hello.py`.
 3. Press **Choose folder and start**, and pick the folder that is open in your IDE.
 4. Copy the prompt into Cline. The page shows the covered requests as they arrive.

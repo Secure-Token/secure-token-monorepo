@@ -14,7 +14,7 @@ A person signs in with their own virtual key. The gateway exchanges it for an op
 
 ## Features
 
-UI paths are under `dashboard/app/`. Routes are in `crates/st-api/src/console.rs` unless they existed before. SQL is in `crates/st-store/src/`. New schema is in `migrations/0005_console.sql`. Protected work is in `migrations/0006_protected_work.sql`. "console" is `tests/console_flow.py`, "work" is `tests/work_flow.py`, "browser" is `tests/browser_flow.py`, "task" is `tests/task_flow.py`, "e2e" is `tests/e2e.py`, "memory" is `tests/memory_flow.py`.
+UI paths are under `dashboard/app/`. Routes are in `crates/st-api/src/console.rs` unless they existed before. SQL is in `crates/st-store/src/`. New schema is in `migrations/0005_console.sql`. Token refunds (called protected work in the code) are in `migrations/0006_protected_work.sql`. "console" is `tests/console_flow.py`, "work" is `tests/work_flow.py`, "browser" is `tests/browser_flow.py`, "task" is `tests/task_flow.py`, "e2e" is `tests/e2e.py`, "memory" is `tests/memory_flow.py`.
 
 | Feature | UI | Main API | Schema | Tests | State and gap |
 | --- | --- | --- | --- | --- | --- |
@@ -29,8 +29,8 @@ UI paths are under `dashboard/app/`. Routes are in `crates/st-api/src/console.rs
 | Project, team, group and personal memory | `memory.js`, `documents.js` | `/api/projects/{p}/documents`, `/api/documents/*`, `/api/projects/{p}/sync` | `memory_documents`, `project_projections` | memory, console, browser | Verified. See [collaborative memory](../handbook/team-memory.md) |
 | Context of a request or run | `context.js`, `tasks.js` | `/api/projects/{p}/context`, `/api/context/{id}` | `context_manifests` | memory | Verified |
 | Agent tasks | `tasks.js` | `/api/tasks/*` | `agent_tasks` | browser, task | Verified. Drafts are text. Editing files and running commands stays in the IDE |
-| Protected work | `work.js` | `/api/work/*` | `protected_work`, `claims`, `execution_evidence` | work, browser | Verified with a model fixture. Not yet tried with a real Cline session |
-| Claims, review, appeal | `claims.js` | `/api/claims/*` | `claims`, `execution_evidence` | console, browser, e2e | Verified for manual evidence. Appeals are covered by the store rules, not by a browser journey |
+| Token refunds, start and result | `work.js` | `/api/work/*` | `protected_work`, `claims`, `execution_evidence` | work, browser | Verified with a model fixture, and with one real failed Cline request on 26 December 2026 |
+| Token refunds, claims tab, review, appeal | `claims.js` | `/api/claims/*` | `claims`, `execution_evidence` | console, browser, e2e | Verified for manual evidence. Appeals are covered by the store rules, not by a browser journey |
 | Trusted test execution | `services.js` | `/api/requests/{id}/snapshot-jobs` | `snapshot_jobs` | task | Partial. `deploy/runner/runner.py` exists, but no isolated runner has been deployed or proven |
 | Services and queues | `services.js` | `/api/services` | `worker_heartbeats` | console, browser | Verified |
 | Audit | `audit.js` | `/api/admin/audit` | `audit_events` | console, browser | Verified. Archive export needs an object store and was not tested |

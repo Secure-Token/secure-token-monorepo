@@ -17,7 +17,7 @@ import audit from './audit.js';
 /** @type {[string, string, (path: string[]) => any][]} */
 const PAGES = [
   ['overview', 'Overview', overview],
-  ['work', 'Protected work', work],
+  ['work', 'Token refunds', work],
   ['people', 'Teams and people', people],
   ['projects', 'Projects', projects],
   ['keys', 'Keys and IDE setup', keys],
@@ -25,10 +25,11 @@ const PAGES = [
   ['usage', 'Usage and wallet', usage],
   ['memory', 'Memory', memory],
   ['tasks', 'Agent workspace', tasks],
-  ['claims', 'Insurance', claims],
   ['services', 'Services', services],
   ['audit', 'Audit and settings', audit],
 ];
+/** Claims are a tab of Token refunds. Their own address still works. @type {typeof PAGES} */
+const INSIDE = [['claims', 'Token refunds', claims]];
 
 const root = /** @type {HTMLElement} */ (document.getElementById('app'));
 const path = () => location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
@@ -128,12 +129,13 @@ async function render() {
     }
   }
   if (mine !== turn) return;
-  const page = PAGES.find(p => p[0] === name);
+  const page = [...PAGES, ...INSIDE].find(p => p[0] === name);
+  const entry = name === 'claims' ? 'work' : name;
   const main = h('main', { id: 'main', tabindex: '-1' });
   const side = h('aside', { class: 'side' },
     h('div', { class: 'bar-row' }, h('div', { class: 'brand' }, 'Secure-Token', h('small', null, app.me.organization.name)),
       h('button', { class: 'menu', type: 'button', 'aria-expanded': 'false', onclick: e => e.target.setAttribute('aria-expanded', String(side.classList.toggle('open'))) }, 'Menu')),
-    h('nav', { 'aria-label': 'Main' }, PAGES.map(([key, label]) => h('a', { href: '#/' + key, 'aria-current': key === name ? 'page' : null }, label))),
+    h('nav', { 'aria-label': 'Main' }, PAGES.map(([key, label]) => h('a', { href: '#/' + key, 'aria-current': key === entry ? 'page' : null }, label))),
     h('div', { class: 'who' }, h('div', null, h('strong', null, app.me.user.name || 'Unnamed ' + app.me.user.id.slice(0, 8)), h('div', { class: 'muted' }, role(app.me.user.role))),
       h('button', { type: 'button', onclick: signOut }, 'Sign out')));
   root.replaceChildren(h('div', { class: 'shell' }, side, h('div', null, scopePicker(), main)));

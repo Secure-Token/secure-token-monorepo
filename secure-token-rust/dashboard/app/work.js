@@ -1,6 +1,6 @@
 // @ts-check
-import { app, get, post, del, project, isAdmin } from './api.js';
-import { h, live, panel, heading, form, field, button, confirm, dialog, note, facts, figures, checks, code, tag, table, empty, number, when, message, toast } from './ui.js';
+import { app, get, post, del, query, project, isAdmin, isReviewer } from './api.js';
+import { h, live, panel, heading, tabs, form, field, button, confirm, dialog, note, facts, figures, checks, code, tag, table, empty, number, when, toast } from './ui.js';
 
 const KIND = /** @type {[string, string][]} */ ([['exists', 'This file exists'], ['contains', 'This file contains certain text'], ['changed', 'This file is changed']]);
 const LARGEST = 20 * 1024 * 1024;
@@ -68,12 +68,32 @@ async function read(list, from) {
 const tidy = path => path.trim().replaceAll('\\', '/').replace(/^(\.\/)+/, '');
 const inside = v => (/^([a-z]:|[\\/])/i.test(v.trim()) || v.includes('..') ? 'Write the path from inside the project folder, such as src/hello.py.' : null);
 
-export default () => [heading('Protected work', 'Say what the AI should do. Your files are compared before and after, and if it did not happen you get the tokens back.'), live(async () => {
+/** The title and tabs shared with claims.js. @param {string} at */
+export const head = at => [heading('Token refunds', 'If the AI does not do what you asked, you get your tokens back.'),
+  tabs([['#/work', 'Get a refund'], ['#/claims', isReviewer() ? 'Claims' : 'My claims'], ['#/work/how', 'How it works']], at)];
+
+/** @param {string[]} path */
+export default ([section]) => (section === 'how' ? how() : refund());
+
+const refund = () => [...head('#/work'), live(async () => {
   const all = await get('/api/work');
   const open = all.find(w => w.state === 'open');
   const past = all.filter(w => w !== open);
   return [open ? current(open) : start(), past.length ? history(past) : null].filter(Boolean);
 })];
+
+const list = (tag, items) => h(tag, null, items.map(t => h('li', null, t)));
+const how = () => [...head('#/work/how'),
+  panel('Get a refund, step by step', list('ol', [
+    'Say what the AI should do, and how you will know it worked. Then choose your project folder.', 'Paste the prompt into your IDE and let the AI work.', 'Check the result. Your files are compared with how they were before.', 'If it did not work, finish and get your tokens back.'])),
+  panel('How much you get back', [table([{ label: 'Checks that pass', cell: r => r[0] }, { label: 'Refund', cell: r => r[1] }], [
+    ['Less than 45%', 'All the tokens charged'], ['45% to less than 75%', 'The part that was not done'], ['75% or more', 'None']], { caption: 'Refund by result' }),
+  h('p', { class: 'muted small' }, 'An administrator sets the limits. A reviewer decides when a limit is reached, when you declined an edit, or when automatic refunds are off. Each request is refunded once.')]),
+  panel('Claims with your own test evidence', [h('p', null, 'Use this for work that a file check cannot judge, such as failing tests. A reviewer decides it.'), list('ol', [
+    'Make the request with an approved contract’s headers. Open the contract from the project page.', 'Open the request within 24 hours. It must have completed, and the model must have reported its token usage.',
+    'Attach evidence from before and after the change, from the same environment and workload.', 'File the claim. A reviewer who is not you decides it.']),
+  h('p', null, h('a', { href: '#/usage/requests' }, 'Open your requests'))]),
+  h('p', { class: 'muted small' }, 'Refunds are simulated service credits. They are not insurance, money or tokens returned by a provider. A request made without a refund task or a contract cannot be refunded later.')];
 
 function start() {
   const p = project() || (app.me.projects.filter(x => x.access).length === 1 ? app.me.projects.find(x => x.access) : null);
@@ -124,7 +144,7 @@ function start() {
     await post('/api/work', { project_id: p.id, goal: v.goal, folder: from.name, checks: list, before });
     await app.render();
   }));
-  return panel(`Start protected work in ${p.name}`, [h('p', { class: 'muted' }, 'Choose the folder you have open in your IDE. Its files stay on your device. Only a fingerprint of the files you name is sent.'), box]);
+  return panel(`Start a task in ${p.name}`, [h('p', { class: 'muted' }, 'Choose the folder you have open in your IDE. Its files stay on your device. Only a fingerprint of the files you name is sent.'), box]);
 }
 
 /** @param {any} w */
@@ -136,15 +156,15 @@ function current(w) {
     const now = await get('/api/work/' + w.id);
     if (!now.covering) return note('warn', 'This started more than 12 hours ago, so new requests are no longer covered. Check the result now, or stop it and start again.');
     return [figures([['AI requests covered', number(now.requests), now.running ? `${now.running} running` : ''], ['Tokens charged so far', number(now.charged)]]),
-      now.requests ? null : h('p', { class: 'muted small' }, 'Nothing has arrived yet. Your IDE must use this gateway’s address and your own key. ', h('a', { href: '#/keys/setup' }, 'IDE setup'))];
+      now.requests ? null : unlinked(await missed(now)) || h('p', { class: 'muted small' }, 'Nothing has arrived yet. Your IDE must use this gateway’s address and your own key. ', h('a', { href: '#/keys/setup' }, 'IDE setup'))];
   });
   const timer = setInterval(() => { if (!meter.isConnected) clearInterval(timer); else if (!document.hidden) meter.refresh(); }, 5000);
   return h('div', { class: 'form' },
-    panel('Protection is on', [note('good', 'Everything you ask the AI from now on is covered. There are no IDs or headers to copy.'), meter]),
+    panel('Refund cover is on', [note('good', 'What you ask the AI in your IDE from now on is covered. There are no IDs or headers to copy.'), meter]),
     panel('1. Ask the AI in your IDE', [h('p', { class: 'muted' }, `Open the folder ${w.folder} in your IDE and paste this. In Cline, use Act mode and approve the edit.`), code(prompt(w), 'Prompt copied')]),
     panel('2. When the AI stops, check the result', [h('ul', { class: 'links' }, w.checks.map(c => h('li', null, label(c)))),
       h('div', { class: 'actions' }, button('Check the result', () => compare(w), 'main'),
-        button('Stop without a refund', () => confirm('Stop protected work?', 'Your requests stay charged and nothing is compared. You can start again at any time.', 'Stop', async () => { await del('/api/work/' + w.id); folder = null; await app.render(); }), 'link'))]));
+        button('Stop without a refund', () => confirm('Stop this task?', 'Your requests stay charged and nothing is compared. You can start again at any time.', 'Stop', async () => { await del('/api/work/' + w.id); folder = null; await app.render(); }), 'link'))]));
 }
 
 /** @param {any} w */
@@ -164,7 +184,7 @@ async function compare(w) {
       folder = null;
       close();
       await app.render();
-      if (done.state === 'failed') result(done); else toast('Finished. Nothing was refunded, because the work passed.');
+      if (done.state === 'failed') await result(done); else toast('Finished. Nothing was refunded, because the work passed.');
     }, { cancel: close })]);
 }
 
@@ -174,7 +194,7 @@ const change = (before, after) => (!before.exists && !after.exists ? 'Before: no
 const REASON = {
   passed: 'Every check passed, so nothing was refunded.',
   mostly_passed: 'At least three quarters of the checks passed, so nothing was refunded.',
-  no_requests: 'No AI requests reached the gateway during this work, so nothing was charged and there is nothing to refund. Check the address and key in your IDE.',
+  no_requests: 'No AI request was linked to this task, so there is nothing to refund for it. Your IDE must use this gateway’s address and your own key.',
   nothing_claimable: 'No tokens could be claimed. The requests failed without a charge, or the model did not report its usage.',
   edit_declined: 'The IDE reported that you declined an edit, so a reviewer decides whether the AI was at fault. You do not need to do anything.',
   review: 'A reviewer decides this one. The comparison is already attached, and you do not need to do anything.',
@@ -183,20 +203,33 @@ const REASON = {
   refunded: 'The comparison showed that the work was not done, so the tokens were returned to your wallet.',
 };
 
+/** The person's own requests that arrived during a task but were not linked to it. @param {any} w */
+async function missed(w) {
+  const { rows } = await get('/api/requests' + query({ scope: 'mine' }));
+  return rows.filter(r => r.created_at >= w.opened_at && (!w.closed_at || r.created_at <= w.closed_at));
+}
+
+/** @param {any[]} rows */
+const unlinked = rows => (rows.length ? note('warn', `${rows.length === 1 ? 'A request' : number(rows.length) + ' requests'} arrived`, rows[0].project ? ` for ${rows[0].project}` : '', ', but not linked to this task. If you sent it from Cline, delete these custom headers and ask again: ',
+  h('span', { class: 'mono' }, 'x-contract-id, x-contract-version, x-team-id, x-project-id'), '. ', h('a', { href: '#/usage/requests/' + rows[0].id }, 'Open the request')) : null);
+
 /** @param {any} w */
-const result = w => dialog(w.refunded ? `${number(w.refunded)} tokens refunded` : 'Result', () => [
-  note(w.refunded ? 'good' : w.state === 'failed' ? 'warn' : '', w.state === 'cancelled' ? 'You stopped this work. Nothing was compared.' : REASON[w.result.reason]),
+async function result(w) {
+  const lost = w.result?.reason === 'no_requests' ? unlinked(await missed(w)) : null;
+  dialog(w.refunded ? `${number(w.refunded)} tokens refunded` : 'Result', () => [
+  lost || note(w.refunded ? 'good' : w.state === 'failed' ? 'warn' : '', w.state === 'cancelled' ? 'You stopped this task. Nothing was compared.' : REASON[w.result.reason]),
   h('p', null, w.goal),
   w.result ? checks(w.checks.map((c, i) => ({ check: label(c), ok: w.result.held[i], detail: change(w.before[i], w.after[i]) }))) : null,
   w.result?.model_seen_failing ? h('p', { class: 'muted' }, 'The gateway also saw the AI write a tool command as text instead of running it. A model with better tool support will help.') : null,
   facts([['Charged', number(w.charged) + ' tokens'], ['Refunded', number(w.refunded) + ' tokens'], ['Started', when(w.opened_at)], ['Finished', when(w.closed_at)],
     ['Not refundable', w.result?.not_claimable ? `${w.result.not_claimable} requests without reported usage, or already claimed` : undefined]]),
   w.claims.length ? h('details', null, h('summary', null, w.claims.length === 1 ? 'Details of the claim' : `Details of ${w.claims.length} claims, one for each request`), h('ul', { class: 'links' }, w.claims.map(c => h('li', null, h('a', { href: '#/claims/' + c.id }, `Claim ${c.id.slice(0, 8)}`), ' ', tag(c.state), ` ${number(c.credited)} tokens`)))) : null]);
+}
 
 /** @param {any} w */
 const outcome = w => (w.state === 'cancelled' ? tag('', 'Stopped') : w.state === 'passed' ? tag('completed', 'Worked') : w.claims.some(c => ['review', 'appealed', 'settlement_blocked'].includes(c.state)) ? tag('review', w.refunded ? 'Part refunded, rest in review' : 'With a reviewer') : w.refunded ? tag('settled', 'Refunded') : tag('failed', 'No refund'));
 
 /** @param {any[]} rows */
-const history = rows => panel('Earlier work', table([
-  { label: 'What you asked', cell: w => h('button', { class: 'link', type: 'button', onclick: () => { try { result(w); } catch (error) { toast(message(error)); } } }, w.goal.split('\n')[0].slice(0, 90)) },
-  { label: 'Result', cell: outcome }, { label: 'Charged', num: true, cell: w => number(w.charged) }, { label: 'Refunded', num: true, cell: w => number(w.refunded) }, { label: 'Started', cell: w => when(w.opened_at) }], rows, { caption: 'Earlier protected work' }));
+const history = rows => panel('Earlier tasks', table([
+  { label: 'What you asked', cell: w => button(w.goal.split('\n')[0].slice(0, 90), () => result(w), 'link') },
+  { label: 'Result', cell: outcome }, { label: 'Charged', num: true, cell: w => number(w.charged) }, { label: 'Refunded', num: true, cell: w => number(w.refunded) }, { label: 'Started', cell: w => when(w.opened_at) }], rows, { caption: 'Earlier tasks' }));
