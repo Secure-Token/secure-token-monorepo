@@ -2,7 +2,7 @@
 
 use anyhow::Context;
 use axum::{
-    extract::{DefaultBodyLimit, Path, State},
+    extract::{DefaultBodyLimit, Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::Html,
     routing::{delete, get, post, put},
@@ -271,13 +271,23 @@ async fn create_project(
     Ok(Json(json!({"id":id,"team_id":body.team_id})))
 }
 
+/// The team this person works in the project with. The owning team when left out.
+#[derive(Deserialize)]
+struct Through {
+    team: Option<Uuid>,
+}
+
 async fn add_project_member(
     State(state): State<Gateway>,
     headers: HeaderMap,
     Path((project, user)): Path<(Uuid, Uuid)>,
+    Query(through): Query<Through>,
 ) -> Result<StatusCode, ApiError> {
     let actor = state.actor(&headers).await?;
-    state.store.add_project_member(actor, project, user).await?;
+    state
+        .store
+        .add_project_member(actor, project, user, through.team)
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

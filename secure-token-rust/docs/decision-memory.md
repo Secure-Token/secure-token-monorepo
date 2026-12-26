@@ -4,7 +4,7 @@ Run the normal API migration sequence before using the new console. Migration 00
 
 ## Decision notes
 
-Load an accepted task and open Decision memory. The requester can save a separate summary for each audience. An individual note is private even from the task reviewer. A team note is visible to current members of this project under its assigned team. A group note requires explicit group membership for writing and reading. These notes are excluded from automatic model context. The existing publication checkbox still publishes a separate project-searchable note.
+Load an accepted task and open Decision memory. The requester can save a separate summary for each audience. An individual note is private even from the task reviewer. A team note is visible to current members of this project under its assigned team. A group note requires explicit group membership for writing and reading. Since migration 0007 these notes are memory documents: team and group notes are given to agents working for their readers, and personal notes only when a request includes them. See [collaborative memory](handbook/team-memory.md).
 
 All endpoints use the existing virtual key. Send JSON for POST requests.
 
@@ -23,7 +23,7 @@ The Windows integration harness creates disposable services. It checks review re
 
 The console's three-call option runs the planner, analyst and engineer in sequence. POST /api/tasks/{id}/coordinate takes the run payload and emits server-sent progress events. Each model call consumes a separate version and the same remaining token and cost limits. Reload on disconnect before spending again. An interrupted sequence can leave a revision ready for manual continuation. Never interpret a starting event as completion.
 
-GET /api/projects/{id}/decision-notes?q=word searches the current authorized notes. The optional team_notes flag on run and coordinate includes team summaries within the memory budget. Private and feature notes stay in the authorized reader view. Do not enter secrets into search queries. Group and personal text is deliberately excluded from model output that reviewers may read.
+GET /api/projects/{id}/decision-notes?q=word searches the current authorized notes. Do not enter secrets into search queries. A draft built from group or personal text is closed to reviewers outside that audience. The requester can write a summary for them instead.
 
 With a dedicated candidate branch and ST_API_KEY set, start the observer before committing the agent's changes. Use the task's verify state. The command below queues the candidate once its commit differs from the baseline.
 
@@ -31,7 +31,7 @@ With a dedicated candidate branch and ST_API_KEY set, start the observer before 
 python scripts/task_bridge.py TASK_UUID --root /path/to/project --ref refs/heads/my-candidate --profile git-metadata
 ~~~
 
-The worker must see both commits on its approved branch. Fetch or refresh the mirror before requesting reproduction. The API binds capture to the owner, version, artifact hash and final request. Reload the task before verifying. The reviewer must confirm the displayed candidate SHA. A failed capture permits a negative verdict but cannot pass verification. Optional --integrated-ref refs/remotes/origin/main waits for acceptance and a matching integrated tree before attempting a conditional baseline update. The operator must keep the trusted ref current. Do not use a developer-controlled branch as the integration ref.
+The worker must see both commits on its approved branch. Fetch or refresh the mirror before requesting reproduction. The API binds capture to the owner, version, artifact hash and final request. Reload the task before verifying. The reviewer must confirm the displayed candidate SHA. A failed capture permits a negative verdict but cannot pass verification. Optional --integrated-ref refs/remotes/origin/main waits for acceptance and a matching integrated tree, then moves the baseline. For a project that follows its repository, it runs the [memory sync](memory/operations.md) instead. The operator must keep the trusted ref current. Do not use a developer-controlled branch as the integration ref.
 
 ### Windows private pilot
 

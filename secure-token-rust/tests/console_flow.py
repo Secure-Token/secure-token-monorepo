@@ -290,11 +290,14 @@ def exercise(base, owner_key, stranger_key, upstream, sql):
     with ThreadPoolExecutor(5) as pool:
         replies = list(pool.map(lambda _: owner.ok("POST", "/api/admin/funding", fund), range(5)))
     assert sum(not r["replayed"] for r in replies) == 1 and asha_web.ok("GET", "/api/limits")["wallet"] == before + 500
+    # What one of the requests below will reserve: twice its input, prepared context included, plus its output limit.
+    scoped = next(r for r in asha_web.ok("GET", "/api/requests")["rows"] if r["project_id"])
+    each = scoped["reserved"] - 64 + 200
     owner.refused(409, "POST", "/api/admin/funding", {**fund, "amount": 900})
     owner.refused(409, "POST", "/api/admin/funding", {**fund, "amount": -10**9, "idempotency_key": str(uuid4())})
-    owner.ok("POST", "/api/admin/funding", {**fund, "amount": 550 - before - 500, "idempotency_key": str(uuid4())})
-    small = asha_web.ok("GET", "/api/limits?amount=400")
-    assert small["available"] == 550 and small["checks"][0]["fits"]
+    owner.ok("POST", "/api/admin/funding", {**fund, "amount": 2 * each + 50 - before - 500, "idempotency_key": str(uuid4())})
+    small = asha_web.ok("GET", f"/api/limits?amount={each}")
+    assert small["available"] == 2 * each + 50 and small["checks"][0]["fits"]
     Upstream.gate = threading.Event()
     with ThreadPoolExecutor(8) as pool:
         jobs = [pool.submit(ide.send, "POST", "/v1/chat/completions", {**chat, "max_tokens": 200}, scope) for _ in range(8)]
@@ -302,7 +305,7 @@ def exercise(base, owner_key, stranger_key, upstream, sql):
             if sum(job.done() for job in jobs) >= 6:
                 break
             time.sleep(0.1)
-        held = asha_web.ok("GET", "/api/limits?amount=400")
+        held = asha_web.ok("GET", f"/api/limits?amount={each}")
         assert held["pending"] > 0 and held["available"] == held["wallet"] - held["pending"]
         assert not held["checks"][0]["fits"] and held["checks"][0]["status"] == 402
         Upstream.gate.set()
@@ -352,7 +355,7 @@ def exercise(base, owner_key, stranger_key, upstream, sql):
     asha_web.ok("POST", f"/api/contracts/{draft['id']}/1/approve", {"hash": draft["body_hash"]})
     task = asha_web.ok("POST", "/api/tasks", {"project_id": project, "contract_id": draft["id"], "contract_version": 1,
                                               "token_limit": 9000, "max_attempts": 3})
-    run = asha_web.ok("POST", f"/api/tasks/{task['id']}/run", {"version": 0, "model": "coder", "agent": "engineer", "max_tokens": 64, "memory_bytes": 0})
+    run = asha_web.ok("POST", f"/api/tasks/{task['id']}/run", {"version": 0, "model": "coder", "agent": "engineer", "max_tokens": 64, "memory_bytes": 1024})
     assert run["state"] == "verify"
     assert [t["id"] for t in ravi_web.ok("GET", "/api/tasks")] == [task["id"]]
     assert not owner.ok("GET", "/api/tasks") and not ben_web.ok("GET", "/api/tasks")
@@ -427,7 +430,7 @@ def exercise(base, owner_key, stranger_key, upstream, sql):
         if services["jobs"]["worker"]:
             break
         time.sleep(0.5)
-    assert services["jobs"]["worker"]["runner_mode"] == "manual" and services["jobs"]["migration"] == 6
+    assert services["jobs"]["worker"]["runner_mode"] == "manual" and services["jobs"]["migration"] == 7
     assert all(c["matches"] for c in services["memory"]["collections"])
     assert upstream not in json.dumps(services)
 

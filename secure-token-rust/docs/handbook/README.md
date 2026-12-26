@@ -6,7 +6,7 @@ This handbook describes the Rust integration track in the [Secure-Token monorepo
 | --- | --- |
 | System and request lifecycle | [Architecture and data model](architecture.md) |
 | IDE, CLI, authentication, headers, and requests | [Gateway and API](gateway-api.md) |
-| Vector search, exact reuse, project scope, and GitHub sync | [Team memory and Git](team-memory.md) |
+| Project, team, group and personal memory | [Collaborative memory](team-memory.md), [operating it](../memory/operations.md) |
 | Contracts, PRE/POST capture, artifacts, and worker | [Evidence and evaluation](evidence.md) |
 | Eligibility, score, reviewer, credit, appeal, and audit | [Claims and ledger](claims-ledger.md) |
 | Windows, Docker, Ollama, Cline, Tailscale, and cloud | [Deployment and operations](operations.md) |
@@ -17,9 +17,9 @@ This handbook describes the Rust integration track in the [Secure-Token monorepo
 
 ## What a teammate can do today
 
-Use GitHub to branch and review code. Connect an IDE to the private gateway using a personal project-authorized virtual key and the project headers. The gateway can fetch project context and route to Ollama. Operators can index redacted notes and code, advance the current project commit explicitly, and inspect usage and claims. A developer can submit an eligible claim and attach PRE/POST evidence. A separate reviewer can adjudicate it, and the service can credit the wallet from its simulated reserve.
+Use GitHub to branch and review code. Connect an IDE to the private gateway with a personal key and the project headers. Each request then gets the project, team, group and personal memory its author may read. An administrator keeps project memory in step with `main` through the sync script. A developer can submit an eligible claim and attach PRE/POST evidence, and a separate reviewer adjudicates it.
 
-The product target adds automated GitHub ingestion, branch-aware context, trusted evidence capture, verified automatic adjudication, historical pricing, and richer team/claim administration. Code support, deployment, and end-to-end verification are separate milestones. The [verification record](traceability.md) describes what was observed.
+The product target adds trusted evidence capture, verified automatic adjudication, historical pricing, and richer team/claim administration. Code support, deployment, and end-to-end verification are separate milestones. The [verification record](traceability.md) describes what was observed.
 
 ## Maintenance
 

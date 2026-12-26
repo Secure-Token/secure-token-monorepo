@@ -26,6 +26,277 @@
         "name": "st_session",
         "description": "Management routes only. Every change also needs the X-CSRF-Token header from GET /api/session. Model routes accept a virtual key only."
       }
+    },
+    "schemas": {
+      "MemorySelection": {
+        "type": "object",
+        "description": "Whose memory to use besides the project's. A team or group the caller is not in is refused with 403. With one possible team, leaving team_id out selects it.",
+        "properties": {
+          "team_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "group_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "individual": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "MemoryDocument": {
+        "type": "object",
+        "description": "A document and the version shown. `can` lists what the caller may do now.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope": {
+            "enum": [
+              "team",
+              "group",
+              "individual"
+            ]
+          },
+          "team_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "group_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "team": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "prd",
+              "frd",
+              "sdd",
+              "plan",
+              "architecture",
+              "decision",
+              "milestone",
+              "blocker",
+              "handoff",
+              "summary",
+              "note",
+              "preference"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "withdrawn"
+            ]
+          },
+          "version": {
+            "type": "integer"
+          },
+          "version_state": {
+            "enum": [
+              "draft",
+              "review",
+              "approved",
+              "recorded",
+              "rejected",
+              "superseded"
+            ]
+          },
+          "current_version": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "latest_version": {
+            "type": "integer"
+          },
+          "latest_hash": {
+            "type": "string"
+          },
+          "stale_source_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "applies": {
+            "enum": [
+              "any",
+              "commit",
+              "branch"
+            ]
+          },
+          "commit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "branch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "data_class": {
+            "enum": [
+              "internal",
+              "local_only"
+            ]
+          },
+          "retain_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "author": {
+            "type": "string"
+          },
+          "mine": {
+            "type": "boolean"
+          },
+          "reviewed_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "review_note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "indexing": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "state": {
+                "enum": [
+                  "queued",
+                  "indexing",
+                  "ready",
+                  "failed"
+                ]
+              },
+              "problem": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "attempts": {
+                "type": "integer"
+              }
+            }
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "can": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "PreparedContext": {
+        "type": "object",
+        "description": "What a model is given before it works. `packet` is the exact text.",
+        "properties": {
+          "state": {
+            "enum": [
+              "ready",
+              "degraded"
+            ]
+          },
+          "commit": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "brief": {
+            "type": "object"
+          },
+          "packet": {
+            "type": "string"
+          },
+          "budget_bytes": {
+            "type": "integer"
+          },
+          "used_bytes": {
+            "type": "integer"
+          },
+          "audience": {
+            "type": "object"
+          }
+        }
+      }
     }
   },
   "paths": {
@@ -278,14 +549,15 @@
                   },
                   "memory_bytes": {
                     "type": "integer",
-                    "minimum": 0,
+                    "minimum": 1024,
                     "maximum": 32768,
-                    "default": 4096
+                    "default": 4096,
+                    "description": "Room for the prepared context. It cannot be turned off."
                   },
-                  "team_notes": {
+                  "include_personal": {
                     "type": "boolean",
                     "default": false,
-                    "description": "Include only current team decision summaries in the model context."
+                    "description": "Use the requester's own memory too. Only they can read the draft then."
                   }
                 },
                 "required": [
@@ -404,6 +676,20 @@
                       "integer",
                       "null"
                     ]
+                  },
+                  "team_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "group_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
                   }
                 },
                 "required": [
@@ -521,14 +807,15 @@
                   },
                   "memory_bytes": {
                     "type": "integer",
-                    "minimum": 0,
+                    "minimum": 1024,
                     "maximum": 32768,
-                    "default": 4096
+                    "default": 4096,
+                    "description": "Room for the prepared context. It cannot be turned off."
                   },
-                  "team_notes": {
+                  "include_personal": {
                     "type": "boolean",
                     "default": false,
-                    "description": "Include only current team decision summaries in the model context."
+                    "description": "Use the requester's own memory too. Only they can read the draft then."
                   }
                 },
                 "required": [
@@ -697,6 +984,55 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "outcomes": {
+                    "type": "array",
+                    "description": "Summaries saved together with an acceptance, each to its own readers.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "scope": {
+                          "enum": [
+                            "team",
+                            "group",
+                            "individual"
+                          ]
+                        },
+                        "team_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "uuid"
+                        },
+                        "group_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "uuid"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "body": {
+                          "type": "string"
+                        },
+                        "consent": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "scope",
+                        "body"
+                      ]
+                    }
                   }
                 },
                 "required": [
@@ -797,6 +1133,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "x-group-id",
+            "in": "header",
+            "required": false,
+            "description": "Feature group whose memory to use",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-memory-individual",
+            "in": "header",
+            "required": false,
+            "description": "`exclude` leaves out the caller's own memory",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -857,6 +1211,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "x-group-id",
+            "in": "header",
+            "required": false,
+            "description": "Feature group whose memory to use",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-memory-individual",
+            "in": "header",
+            "required": false,
+            "description": "`exclude` leaves out the caller's own memory",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -913,6 +1285,24 @@
           {
             "name": "x-contract-version",
             "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-group-id",
+            "in": "header",
+            "required": false,
+            "description": "Feature group whose memory to use",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-memory-individual",
+            "in": "header",
+            "required": false,
+            "description": "`exclude` leaves out the caller's own memory",
             "schema": {
               "type": "string"
             }
@@ -4142,6 +4532,1742 @@
           },
           "default": {
             "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project}/memory-scopes": {
+      "get": {
+        "summary": "Teams and groups whose memory the caller can use in this project",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project}/documents": {
+      "get": {
+        "summary": "Documents the caller can read, newest first. Permission is applied before the page limit",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "team",
+                "group",
+                "individual"
+              ]
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "group_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "draft",
+                "review",
+                "approved",
+                "recorded",
+                "rejected",
+                "withdrawn",
+                "stale",
+                "index_failed"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "history",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Write a team, group or personal document. Plans, designs, requirements, architecture, decisions and milestones need another person's approval",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "scope": {
+                    "enum": [
+                      "team",
+                      "group",
+                      "individual"
+                    ]
+                  },
+                  "team_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "group_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "body": {
+                    "type": "string",
+                    "maxLength": 262144
+                  },
+                  "applies": {
+                    "enum": [
+                      "any",
+                      "commit",
+                      "branch"
+                    ],
+                    "default": "any"
+                  },
+                  "commit_sha": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "branch": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "data_class": {
+                    "enum": [
+                      "internal",
+                      "local_only",
+                      null
+                    ]
+                  },
+                  "retain_days": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "submit": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "required": [
+                  "scope",
+                  "kind",
+                  "title",
+                  "body"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/documents/{id}": {
+      "get": {
+        "summary": "One document with its history. The version in use, unless `version` names another",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      },
+      "delete": {
+        "summary": "Erase the text of every version now, and its vectors right after",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/documents/{id}/versions": {
+      "post": {
+        "summary": "Save a successor. `expected` is the latest version the author saw",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected": {
+                    "type": "integer"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string"
+                  },
+                  "change_note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "submit": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "required": [
+                  "expected",
+                  "title",
+                  "body"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/documents/{id}/submit": {
+      "post": {
+        "summary": "Ask for review of a draft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "version"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/documents/{id}/review": {
+      "post": {
+        "summary": "Approve this exact text, or ask for changes. Never the author's own",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  },
+                  "hash": {
+                    "type": "string"
+                  },
+                  "approve": {
+                    "type": "boolean"
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "version",
+                  "hash",
+                  "approve"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/documents/{id}/withdraw": {
+      "post": {
+        "summary": "Stop using it, and keep the text for its readers",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/documents/{id}/reindex": {
+      "post": {
+        "summary": "Queue its index job again",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/documents/{id}/publish": {
+      "post": {
+        "summary": "Copy chosen text to another audience. The original does not change",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  },
+                  "scope": {
+                    "enum": [
+                      "team",
+                      "group"
+                    ]
+                  },
+                  "team_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "group_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string"
+                  },
+                  "consent": {
+                    "const": true
+                  }
+                },
+                "required": [
+                  "version",
+                  "scope",
+                  "kind",
+                  "title",
+                  "body",
+                  "consent"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryDocument"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project}/scoped-search": {
+      "post": {
+        "summary": "Search the project and the selected memory, by meaning and by words",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/MemorySelection"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "query": {
+                        "type": "string",
+                        "maxLength": 2000
+                      }
+                    },
+                    "required": [
+                      "query"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project}/context": {
+      "post": {
+        "summary": "Preview the context a request would be given. No model is called",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/MemorySelection"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "prompt": {
+                        "type": "string"
+                      },
+                      "memory_bytes": {
+                        "type": "integer",
+                        "minimum": 1024,
+                        "maximum": 32768,
+                        "default": 4096
+                      },
+                      "model": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "prompt"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparedContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/context/{id}": {
+      "get": {
+        "summary": "What a past request was given, as identifiers. Titles are shown only where the caller may read them today",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project}/work-history": {
+      "get": {
+        "summary": "The caller's own tasks, requests and documents",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project}/memory-jobs/repair": {
+      "post": {
+        "summary": "Queue failed index jobs again. Administrators in the project",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project}/teams/{team}": {
+      "put": {
+        "summary": "Let another team work on this project",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      },
+      "delete": {
+        "summary": "End a team's access to this project. Its documents are kept",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project}/sync": {
+      "get": {
+        "summary": "The commit in use, a commit being prepared, failed files and announced commits",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Start preparing the complete content of an integrated commit",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "commit": {
+                    "type": "string"
+                  },
+                  "base": {
+                    "type": "string"
+                  },
+                  "repository": {
+                    "type": "string"
+                  },
+                  "branch": {
+                    "type": "string"
+                  },
+                  "files_total": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "commit",
+                  "base",
+                  "repository",
+                  "branch",
+                  "files_total"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project}/sync/{commit}/files": {
+      "post": {
+        "summary": "List files by blob hash. The answer names those whose text is needed",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "commit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "files": {
+                    "type": "array",
+                    "maxItems": 500,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        },
+                        "blob": {
+                          "type": "string"
+                        },
+                        "language": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "text": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "skip": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "blob"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "files"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/projects/{project}/sync/{commit}/promote": {
+      "post": {
+        "summary": "Switch the project to this commit, only when every file is ready and the base has not moved",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "commit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/integrations/github": {
+      "post": {
+        "summary": "GitHub push deliveries, authenticated by X-Hub-Signature-256. They only announce a commit",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful response"
+          },
+          "401": {
+            "description": "The signature does not match"
+          },
+          "404": {
+            "description": "No webhook secret is configured"
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/tasks/{id}/prepare": {
+      "post": {
+        "summary": "Preview the context of the next run",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string"
+                  },
+                  "include_personal": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "memory_bytes": {
+                    "type": "integer",
+                    "minimum": 1024,
+                    "maximum": 32768,
+                    "default": 4096
+                  }
+                },
+                "required": [
+                  "model"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparedContext"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
+          }
+        },
+        "security": [
+          {
+            "VirtualKey": []
+          },
+          {
+            "OAuthBearer": []
+          },
+          {
+            "BrowserSession": []
+          }
+        ]
+      }
+    },
+    "/api/tasks/{id}/review-packet": {
+      "post": {
+        "summary": "Text for reviewers who may not read the memory behind this draft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  },
+                  "artifact_hash": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 16000
+                  },
+                  "consent": {
+                    "const": true
+                  }
+                },
+                "required": [
+                  "version",
+                  "artifact_hash",
+                  "text",
+                  "consent"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response"
+          },
+          "400": {
+            "description": "A field is missing, too long or not allowed"
+          },
+          "403": {
+            "description": "The caller may not do this in that team or group"
+          },
+          "404": {
+            "description": "Missing, or not shared with the caller"
+          },
+          "409": {
+            "description": "The version, state or commit changed"
           }
         },
         "security": [

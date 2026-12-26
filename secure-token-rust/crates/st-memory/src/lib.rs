@@ -4,9 +4,9 @@ use async_trait::async_trait;
 use chrono::Utc;
 use qdrant_client::{
     qdrant::{
-        point_id, vectors_config, Condition, CreateCollectionBuilder, DeletePointsBuilder,
-        Distance, Filter, PointStruct, PointsIdsList, QueryPointsBuilder, UpsertPointsBuilder,
-        VectorParamsBuilder,
+        point_id, vectors_config, Condition, CreateCollectionBuilder,
+        CreateFieldIndexCollectionBuilder, DeletePointsBuilder, Distance, FieldType, Filter,
+        PointStruct, PointsIdsList, QueryPointsBuilder, UpsertPointsBuilder, VectorParamsBuilder,
     },
     Qdrant,
 };
@@ -18,6 +18,12 @@ use st_store::{workspace::Project, Store};
 use std::{collections::HashMap, sync::Arc, time::Duration};
 use tree_sitter::{Node, Parser};
 use uuid::Uuid;
+
+mod jobs;
+mod scoped;
+
+pub use jobs::work_once;
+pub use scoped::{find, open, Found, Hit, Semantic};
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -54,6 +60,10 @@ impl Collection {
 pub trait EmbeddingProvider: Send + Sync {
     async fn embed(&self, input: &str) -> Result<Vec<f32>, Error>;
     fn model(&self) -> &str;
+    /// Whether text stays on servers this installation runs.
+    fn local(&self) -> bool {
+        true
+    }
 }
 
 #[derive(Clone)]
@@ -123,6 +133,10 @@ impl EmbeddingProvider for HttpEmbeddings {
     fn model(&self) -> &str {
         &self.model
     }
+
+    fn local(&self) -> bool {
+        self.local
+    }
 }
 
 #[derive(Clone)]
@@ -175,14 +189,19 @@ impl Memory {
     }
 
     pub async fn ensure_collections(&self) -> Result<(), Error> {
-        for collection in Collection::ALL {
-            let name = collection.name();
+        for (name, kind) in Collection::ALL
+            .map(|c| (c.name(), Some(c.kind())))
+            .into_iter()
+            .chain([(scoped::COLLECTION, None)])
+        {
             if !self
                 .qdrant
                 .collection_exists(name)
                 .await
                 .map_err(|_| Error::Unavailable)?
             {
+                // First, so a crash in between still leads to a complete rebuild from PostgreSQL.
+                self.store.forget_vectors(kind).await?;
                 let create = self
                     .qdrant
                     .create_collection(CreateCollectionBuilder::new(name).vectors_config(
@@ -198,6 +217,19 @@ impl Memory {
                 {
                     return Err(Error::Unavailable);
                 }
+            }
+            let fields: &[&str] = match name {
+                scoped::COLLECTION => &["org_id", "project_id", "audience", "document_id"],
+                _ => &["org_id", "project_id", "commit_sha"],
+            };
+            for field in fields {
+                self.qdrant
+                    .create_field_index(
+                        CreateFieldIndexCollectionBuilder::new(name, *field, FieldType::Keyword)
+                            .wait(true),
+                    )
+                    .await
+                    .map_err(|_| Error::Unavailable)?;
             }
         }
         Ok(())
@@ -225,8 +257,12 @@ impl Memory {
     /// Compare each collection's stored vector size with the configured one, then embed a fixed word.
     pub async fn health(&self) -> Value {
         let mut collections = Vec::new();
-        for collection in Collection::ALL {
-            let info = self.qdrant.collection_info(collection.name()).await.ok();
+        for (name, kind) in Collection::ALL
+            .map(|c| (c.name(), c.kind()))
+            .into_iter()
+            .chain([(scoped::COLLECTION, "documents")])
+        {
+            let info = self.qdrant.collection_info(name).await.ok();
             let size = info.as_ref().and_then(|info| {
                 let params = info.result.as_ref()?.config.as_ref()?.params.as_ref()?;
                 match params.vectors_config.as_ref()?.config.as_ref()? {
@@ -234,10 +270,8 @@ impl Memory {
                     vectors_config::Config::ParamsMap(_) => None,
                 }
             });
-            collections.push(
-                json!({"name":collection.name(),"kind":collection.kind(),"reachable":info.is_some(),
-                "dimensions":size,"matches":size.map(|size| size == self.dimensions as u64)}),
-            );
+            collections.push(json!({"name":name,"kind":kind,"reachable":info.is_some(),
+                "dimensions":size,"matches":size.map(|size| size == self.dimensions as u64)}));
         }
         let started = std::time::Instant::now();
         let embedded = self.embedding.embed("health").await;
@@ -282,6 +316,7 @@ impl Memory {
         if record.path.as_deref().is_some_and(restricted_path) {
             return Err(Error::Forbidden);
         }
+        self.store.project_notes_allowed(actor, project_id).await?;
         let mut source = json!(record.text);
         st_core::redact(&mut source);
         let source = source.as_str().ok_or(Error::Unavailable)?;
@@ -331,9 +366,11 @@ impl Memory {
                 .await?;
             ids.push(id);
         }
+        self.store.bump_memory(actor.org_id, project_id).await?;
         Ok(ids)
     }
 
+    /// Search one project collection. The flag is false when only words could be matched.
     pub async fn search(
         &self,
         actor: Principal,
@@ -341,7 +378,7 @@ impl Memory {
         collection: Collection,
         query: &str,
         take: usize,
-    ) -> Result<Vec<Match>, Error> {
+    ) -> Result<(Vec<Match>, bool), Error> {
         let project = self.store.project(actor, project_id).await?;
         if query.trim().is_empty() || query.len() > 16_000 || !(1..=20).contains(&take) {
             return Err(Error::Invalid("invalid search size"));
@@ -349,26 +386,23 @@ impl Memory {
         let mut clean = json!(query);
         st_core::redact(&mut clean);
         let query = clean.as_str().ok_or(Error::Unavailable)?;
-        let candidates = self.dense(actor, &project, collection, query).await?;
+        let dense = match self.vector(query).await {
+            Ok(vector) => self.dense(actor, &project, collection, &vector).await.ok(),
+            Err(_) => None,
+        };
+        let semantic = dense.is_some();
         let lexical = self
             .store
             .lexical_memory(actor, &project, collection.kind(), query)
             .await?;
-        let mut ranks = HashMap::<Uuid, f64>::new();
-        for ids in [candidates, lexical] {
-            for (rank, id) in ids.into_iter().enumerate() {
-                *ranks.entry(id).or_default() += 1.0 / (60.0 + rank as f64 + 1.0);
-            }
-        }
-        let mut ranks: Vec<_> = ranks.into_iter().collect();
-        ranks.sort_by(|(ida, a), (idb, b)| b.total_cmp(a).then_with(|| ida.cmp(idb)));
+        let ranks = fuse([dense.unwrap_or_default(), lexical]);
         let ids: Vec<_> = ranks.iter().map(|entry| entry.0).collect();
         let rows = self
             .store
             .read_memory(actor, &project, collection.kind(), &ids)
             .await?;
         let mut rows: HashMap<_, _> = rows.into_iter().collect();
-        Ok(ranks
+        let matches = ranks
             .into_iter()
             .filter_map(|(id, score)| {
                 let record = rows.remove(&id)?;
@@ -381,17 +415,18 @@ impl Memory {
                 })
             })
             .take(take)
-            .collect())
+            .collect();
+        Ok((matches, semantic))
     }
 
+    /// Nearest records that PostgreSQL still serves. Obsolete vectors cost a page, never a result.
     async fn dense(
         &self,
         actor: Principal,
         project: &Project,
         collection: Collection,
-        query: &str,
-    ) -> Result<Vec<Uuid>, Error> {
-        let vector = self.vector(query).await?;
+        vector: &[f32],
+    ) -> Result<Vec<(Uuid, f32)>, Error> {
         let filter = Filter::must([
             Condition::matches("org_id", actor.org_id.to_string()),
             Condition::matches("team_id", project.team_id.to_string()),
@@ -399,13 +434,40 @@ impl Memory {
             Condition::matches("commit_sha", project.current_commit.clone()),
             Condition::matches("access_scope", "project".to_string()),
         ]);
+        let mut found = Vec::new();
+        for page in 0..PAGES {
+            let near = self.page(collection.name(), &filter, vector, page).await?;
+            let ids: Vec<_> = near.iter().map(|(id, _)| *id).collect();
+            let last = (ids.len() as u64) < PAGE;
+            let usable: HashMap<_, _> = self
+                .store
+                .read_memory(actor, project, collection.kind(), &ids)
+                .await?
+                .into_iter()
+                .collect();
+            found.extend(near.into_iter().filter(|(id, _)| usable.contains_key(id)));
+            if last || found.len() >= ENOUGH {
+                break;
+            }
+        }
+        Ok(found)
+    }
+
+    async fn page(
+        &self,
+        collection: &str,
+        filter: &Filter,
+        vector: &[f32],
+        page: u64,
+    ) -> Result<Vec<(Uuid, f32)>, Error> {
         let response = self
             .qdrant
             .query(
-                QueryPointsBuilder::new(collection.name())
-                    .query(vector)
-                    .filter(filter)
-                    .limit(40),
+                QueryPointsBuilder::new(collection)
+                    .query(vector.to_vec())
+                    .filter(filter.clone())
+                    .limit(PAGE)
+                    .offset(page * PAGE),
             )
             .await
             .map_err(|_| Error::Unavailable)?;
@@ -413,11 +475,70 @@ impl Memory {
             .result
             .into_iter()
             .filter_map(|point| match point.id?.point_id_options? {
-                point_id::PointIdOptions::Uuid(id) => Uuid::parse_str(&id).ok(),
+                point_id::PointIdOptions::Uuid(id) => {
+                    Some((Uuid::parse_str(&id).ok()?, point.score))
+                }
                 point_id::PointIdOptions::Num(_) => None,
             })
             .collect())
     }
+}
+
+/// Candidates are read in pages, so a run of obsolete vectors cannot hide a usable one.
+const PAGE: u64 = 50;
+const PAGES: u64 = 10;
+const ENOUGH: usize = 20;
+
+/// Reciprocal rank fusion of vector and word matches. Vectors always have a nearest text, however far
+/// away, so at the same rank a word match goes first. Each list may join several collections, because its
+/// scores come from one embedding model or one ranking function. Equal scores share a rank.
+fn fuse<T: Ord + Copy + std::hash::Hash>([dense, lexical]: [Vec<(T, f32)>; 2]) -> Vec<(T, f64)> {
+    let mut ranks = HashMap::<T, f64>::new();
+    for (list, offset) in [(dense, 61.0), (lexical, 60.5)] {
+        let mut list = list;
+        list.sort_by(|(a, x), (b, y)| y.total_cmp(x).then_with(|| a.cmp(b)));
+        let mut place = (0, f32::INFINITY);
+        for (rank, (id, score)) in list.into_iter().enumerate() {
+            if score < place.1 {
+                place = (rank, score);
+            }
+            *ranks.entry(id).or_default() += 1.0 / (offset + place.0 as f64);
+        }
+    }
+    let mut ranks: Vec<_> = ranks.into_iter().collect();
+    ranks.sort_by(|(a, x), (b, y)| y.total_cmp(x).then_with(|| a.cmp(b)));
+    ranks
+}
+
+/// Read a staged file into the pieces that will be stored. Fails for a path that must never be indexed.
+pub fn extract(
+    path: &str,
+    language: Option<&str>,
+    text: &str,
+) -> Result<Vec<st_store::memory::Extract>, Error> {
+    if restricted_path(path) {
+        return Err(Error::Forbidden);
+    }
+    let mut source = json!(text);
+    st_core::redact(&mut source);
+    let source = source.as_str().ok_or(Error::Unavailable)?;
+    let (kind, pieces) = match language {
+        Some(language) => ("code", chunks(source, language)?),
+        None => ("context", chunk_text(source)),
+    };
+    Ok(pieces
+        .into_iter()
+        .filter(|(_, text)| !text.trim().is_empty())
+        .map(|(line, text)| st_store::memory::Extract {
+            kind,
+            content: json!({"text":text,"path":path,"language":language,"line":line}),
+            retired: false,
+        })
+        .collect())
+}
+
+pub fn indexable(path: &str) -> bool {
+    !restricted_path(path)
 }
 
 fn restricted_path(path: &str) -> bool {

@@ -8,7 +8,7 @@ All aliases share a gateway pass before reservation and dispatch, including stre
 
 The CLI and `X-Estimated-Input-Tokens-Saved` response header show the approximate reduction after memory insertion (serialized bytes divided by four). Provider usage remains authoritative. A short or plain prompt can save zero tokens.
 
-When project memory is configured, chat and tasks select current-commit records under a default 4096-byte serialized record budget, excluding duplicate text from the same path. Tasks can override this with `memory_bytes` including zero. The embedding provider, Qdrant and authorized project scope are required for retrieval. Sharing and response reuse remain opt-in. No global shell hooks, hosted RTK services or BUSL pipeline engine are installed.
+When project memory is configured, chat and tasks select current-commit records under a default 4096-byte serialized record budget, excluding duplicate text from the same path. Tasks can set `memory_bytes` from 1024 to 32768. It cannot be turned off. Without the embedding provider or Qdrant, retrieval uses word search. See [collaborative memory](docs/handbook/team-memory.md). Sharing and response reuse remain opt-in. No global shell hooks, hosted RTK services or BUSL pipeline engine are installed.
 
 The gateway serves the dashboard at `/`. See [features, access and limits](docs/dashboard/README.md), [operations](docs/dashboard/operations.md) and [walkthroughs](docs/dashboard/walkthroughs.md). The earlier console is at `/classic`.
 

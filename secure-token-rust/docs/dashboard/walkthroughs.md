@@ -16,10 +16,10 @@ This needs three people's parts: a requester, a reviewer who is someone else, an
 
 1. **Requester.** Agent workspace, Write a contract, with one checkable criterion on each line. Then Start a task and Run.
 2. **Reviewer.** Open the task from Overview, give a verdict on each criterion and say what was checked.
-3. **Requester.** Accept within the hour, and write a summary under Publish this summary to project memory.
-4. **Teammate.** Search for it under Memory. The record shows its author, commit, source and why it can be read. Later tasks list the records they were given.
+3. **Requester.** Accept within the hour, and under Save outcome write a summary and choose who gets it: the team, a group or yourself.
+4. **Teammate.** Search for it under Memory. The document shows its author, version, source and audience. Later tasks by its readers list it under Memory used.
 
-Work inside the IDE is not captured by itself. When a change is merged, an administrator moves the project to the new commit and someone indexes the content again.
+Work inside the IDE is not captured by itself. When a change is merged into `main`, the [memory sync](../memory/operations.md) updates project memory.
 
 ## Protected work: get tokens back when the AI fails
 

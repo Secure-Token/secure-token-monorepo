@@ -84,6 +84,12 @@ main:focus { outline: none }
 .links li { padding: .5rem 0; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: .2rem .8rem; justify-content: space-between }
 .links li:first-child { border-top: 0 }
 
+.wide { gap: 1.4rem }
+.tag.audience { background: var(--accent-soft); color: var(--accent) }
+pre.text { max-height: none }
+summary { cursor: pointer; color: var(--accent) }
+details > pre { margin-top: .6rem }
+
 /* Tables */
 .scroll { overflow-x: auto; margin: 0 -1.2rem; padding: 0 1.2rem }
 table { border-collapse: collapse; width: 100%; font-size: .92rem }

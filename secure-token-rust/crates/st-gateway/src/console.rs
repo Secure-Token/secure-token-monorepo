@@ -105,12 +105,12 @@ impl Gateway {
                 }
             }
         }
-        let project = project_scope(&self.store, actor, headers)
+        let (project, choice) = project_scope(&self.store, actor, headers)
             .await?
             .ok_or(Error::Invalid("send both x-team-id and x-project-id"))?;
         Ok(
             json!({"user_id":actor.user_id,"key_id":actor.key_id,"role":actor.role,
-            "team_id":project.team_id,"project_id":project.id,"commit":project.current_commit,
+            "team_id":choice.team_id,"group_id":choice.group_id,"personal_memory":choice.individual,"project_id":project.id,"commit":project.current_commit,
             "memory":self.memory.is_some()}),
         )
     }
@@ -258,6 +258,7 @@ mod tests {
             secret_name: None,
             cost_per_million: 0,
             quality: 0.9,
+            context_tokens: None,
         };
         let seen = describe_model(
             &model,

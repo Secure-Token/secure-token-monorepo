@@ -77,7 +77,12 @@ def watch(args):
                 if integrated != after:
                     require_ancestor(args.root, after, integrated)
                 project = "projects/" + str(UUID(task["project_id"]))
-                api(args.base, project+"/commit", dict(expected=before,commit=integrated), "PUT")
+                if any(p["state"] == "active" for p in api(args.base, project+"/sync")["projections"]):
+                    # This project's memory follows the branch, so its files move with the commit.
+                    import memory_sync
+                    memory_sync.sync(args.base, task["project_id"], args.root, args.integrated_ref)
+                else:
+                    api(args.base, project+"/commit", dict(expected=before,commit=integrated), "PUT")
                 print("Advanced project revision", integrated)
                 return
         time.sleep(10)

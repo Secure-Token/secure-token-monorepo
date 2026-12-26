@@ -27,6 +27,8 @@ const FILES: &[(&str, &str)] = files![
     "keys.js",
     "models.js",
     "usage.js",
+    "context.js",
+    "documents.js",
     "memory.js",
     "tasks.js",
     "claims.js",

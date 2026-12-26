@@ -97,15 +97,17 @@ async fn sole_admin(
     team: Option<Uuid>,
     project: Option<Uuid>,
 ) -> Result<bool, Error> {
-    sqlx::query_scalar(
+    sqlx::query_scalar(&format!(
         "SELECT EXISTS(SELECT 1 FROM project_members m JOIN memberships a USING (org_id,user_id)
            JOIN projects p ON (p.org_id,p.id)=(m.org_id,m.project_id)
            WHERE m.org_id=$1 AND m.user_id=$2 AND a.role='org_admin'
-           AND ($3::uuid IS NULL OR p.team_id=$3) AND ($4::uuid IS NULL OR p.id=$4)
+           AND ($3::uuid IS NULL OR (EXISTS(SELECT 1 FROM project_teams l WHERE (l.org_id,l.project_id,l.team_id)=(p.org_id,p.id,$3))
+             AND NOT {})) AND ($4::uuid IS NULL OR p.id=$4)
            AND NOT EXISTS(SELECT 1 FROM project_members o JOIN memberships b USING (org_id,user_id)
              WHERE (o.org_id,o.project_id)=(m.org_id,m.project_id) AND o.user_id<>$2
              AND b.role='org_admin' AND b.disabled_at IS NULL))",
-    )
+        memory::OTHER_TEAM
+    ))
     .bind(org)
     .bind(user)
     .bind(team)
@@ -143,6 +145,8 @@ pub struct ModelChange {
     pub quality: Option<f64>,
     pub cost_per_million: Option<i64>,
     pub task_tags: Option<Vec<String>>,
+    /// The model's working context in tokens, when known.
+    pub context_tokens: Option<i32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -316,8 +320,8 @@ impl Store {
         user: Uuid,
         role: &str,
     ) -> Result<(), Error> {
-        if !matches!(role, "member" | "lead") {
-            return Err(Error::Invalid("team role must be member or lead"));
+        if !matches!(role, "viewer" | "member" | "lead") {
+            return Err(Error::Invalid("team role must be viewer, member or lead"));
         }
         let mut tx = self.0.begin().await.map_err(database_error)?;
         lock_admin(&mut tx, actor).await?;
@@ -337,7 +341,7 @@ impl Store {
         tx.commit().await.map_err(database_error)
     }
 
-    /// Leaving a team also ends access to every project in it.
+    /// Leaving a team also ends access to every project reached only through it.
     pub async fn remove_team_member(
         &self,
         actor: Principal,
@@ -349,17 +353,29 @@ impl Store {
         if sole_admin(&mut tx, actor.org_id, user, Some(team), None).await? {
             return Err(STRANDED);
         }
-        let projects = sqlx::query(
-            "DELETE FROM project_members m USING projects p WHERE m.org_id=$1 AND m.user_id=$3
-             AND (p.org_id,p.id)=(m.org_id,m.project_id) AND p.team_id=$2",
-        )
+        let projects = sqlx::query(&format!(
+            "DELETE FROM project_members m USING project_teams l WHERE m.org_id=$1 AND m.user_id=$2
+             AND (l.org_id,l.project_id)=(m.org_id,m.project_id) AND l.team_id=$3 AND NOT {}",
+            memory::OTHER_TEAM
+        ))
         .bind(actor.org_id)
-        .bind(team)
         .bind(user)
+        .bind(team)
         .execute(&mut *tx)
         .await
         .map_err(database_error)?
         .rows_affected();
+        // Someone who stays through another team still leaves this team's feature groups.
+        sqlx::query(
+            "DELETE FROM feature_members f USING feature_groups g WHERE f.org_id=$1 AND f.user_id=$2
+             AND (g.org_id,g.project_id,g.id)=(f.org_id,f.project_id,f.group_id) AND g.team_id=$3",
+        )
+        .bind(actor.org_id)
+        .bind(user)
+        .bind(team)
+        .execute(&mut *tx)
+        .await
+        .map_err(database_error)?;
         let removed =
             sqlx::query("DELETE FROM team_members WHERE org_id=$1 AND team_id=$2 AND user_id=$3")
                 .bind(actor.org_id)
@@ -459,23 +475,27 @@ impl Store {
         project: Uuid,
         group: Option<Uuid>,
         name: &str,
+        team: Option<Uuid>,
     ) -> Result<Uuid, Error> {
         admin_only(actor)?;
-        self.project(actor, project).await?;
+        // A group belongs to the team it is created in. The database refuses a team outside the project.
+        let team = team.unwrap_or(self.project(actor, project).await?.team_id);
         let name = text(name, 120)?;
         let mut tx = self.0.begin().await.map_err(database_error)?;
         lock_admin(&mut tx, actor).await?;
         let id = group.unwrap_or_else(Uuid::new_v4);
         let sql = if group.is_some() {
-            "UPDATE feature_groups SET name=$4 WHERE org_id=$1 AND project_id=$2 AND id=$3"
+            "UPDATE feature_groups SET name=$4 WHERE org_id=$1 AND project_id=$2 AND id=$3 AND $5::uuid IS NOT NULL"
         } else {
-            "INSERT INTO feature_groups (org_id,project_id,id,name) VALUES ($1,$2,$3,$4)"
+            "INSERT INTO feature_groups (org_id,project_id,id,name,team_id) SELECT $1,$2,$3,$4,l.team_id FROM project_teams l
+             WHERE l.org_id=$1 AND l.project_id=$2 AND l.team_id=$5 AND l.revoked_at IS NULL"
         };
         let changed = sqlx::query(sql)
             .bind(actor.org_id)
             .bind(project)
             .bind(id)
             .bind(&name)
+            .bind(team)
             .execute(&mut *tx)
             .await
             .map_err(database_error)?;
@@ -502,8 +522,8 @@ impl Store {
         if active {
             // Older clients choose a group ID directly. Record it so the group has an editable name.
             sqlx::query(
-                "INSERT INTO feature_groups (org_id,project_id,id,name)
-                 VALUES ($1,$2,$3,'Group '||left($3::text,8)) ON CONFLICT DO NOTHING",
+                "INSERT INTO feature_groups (org_id,project_id,id,name,team_id)
+                 SELECT org_id,id,$3,'Group '||left($3::text,8),team_id FROM projects WHERE org_id=$1 AND id=$2 ON CONFLICT DO NOTHING",
             )
             .bind(actor.org_id)
             .bind(project)
@@ -514,8 +534,9 @@ impl Store {
         }
         let sql = if active {
             "INSERT INTO feature_members (org_id,project_id,group_id,user_id)
-             SELECT org_id,project_id,$3,user_id FROM project_members
-             WHERE org_id=$1 AND project_id=$2 AND user_id=$4 ON CONFLICT DO NOTHING"
+             SELECT m.org_id,m.project_id,$3,m.user_id FROM project_members m JOIN feature_groups g ON (g.org_id,g.project_id,g.id)=(m.org_id,m.project_id,$3)
+             JOIN team_members t ON (t.org_id,t.team_id,t.user_id)=(g.org_id,g.team_id,m.user_id)
+             WHERE m.org_id=$1 AND m.project_id=$2 AND m.user_id=$4 ON CONFLICT DO NOTHING"
         } else {
             "DELETE FROM feature_members WHERE org_id=$1 AND project_id=$2 AND group_id=$3 AND user_id=$4"
         };
@@ -593,9 +614,9 @@ impl Store {
         let state: Json<Value> = sqlx::query_scalar(
             "UPDATE models SET enabled=COALESCE($4,enabled),priority=COALESCE($5,priority),
              quality=COALESCE($6,quality),cost_per_million=COALESCE($7,cost_per_million),
-             task_tags=COALESCE($8,task_tags) WHERE org_id=$1 AND server_id=$2 AND alias=$3
+             task_tags=COALESCE($8,task_tags),context_tokens=COALESCE($9,context_tokens) WHERE org_id=$1 AND server_id=$2 AND alias=$3
              RETURNING jsonb_build_object('enabled',enabled,'priority',priority,'quality',quality,
-             'cost_per_million',cost_per_million,'task_tags',task_tags)",
+             'cost_per_million',cost_per_million,'task_tags',task_tags,'context_tokens',context_tokens)",
         )
         .bind(actor.org_id)
         .bind(server)
@@ -605,6 +626,7 @@ impl Store {
         .bind(change.quality)
         .bind(change.cost_per_million)
         .bind(change.task_tags)
+        .bind(change.context_tokens)
         .fetch_optional(&mut *tx)
         .await
         .map_err(database_error)?
@@ -771,43 +793,10 @@ impl Store {
         .await
         .map_err(database_error)?
         .rows_affected();
+        memory::touch(&mut tx, actor.org_id, project).await?;
         audit(&mut tx, actor.org_id, json!({"event":"memory.retired","project":project,"record":record,"responses_invalidated":responses,"actor":actor.user_id})).await?;
         tx.commit().await.map_err(database_error)?;
         Ok(kind)
-    }
-
-    pub async fn withdraw_note(
-        &self,
-        actor: Principal,
-        task: Uuid,
-        scope: &str,
-        group: Option<Uuid>,
-    ) -> Result<(), Error> {
-        let mut tx = self.0.begin().await.map_err(database_error)?;
-        let removed = sqlx::query(
-            "DELETE FROM decision_notes n USING agent_tasks t WHERE n.org_id=$1 AND n.task_id=$2
-             AND n.scope=$3 AND ($3<>'group' OR n.audience=$4) AND (t.org_id,t.id)=(n.org_id,n.task_id)
-             AND t.owner_id=$5",
-        )
-        .bind(actor.org_id)
-        .bind(task)
-        .bind(scope)
-        .bind(group)
-        .bind(actor.user_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(database_error)?;
-        if removed.rows_affected() == 0 {
-            return Err(Error::NotFound);
-        }
-        // The audit row names the audience type only. It never carries the note.
-        audit(
-            &mut tx,
-            actor.org_id,
-            json!({"event":"note.withdrawn","task":task,"scope":scope,"actor":actor.user_id}),
-        )
-        .await?;
-        tx.commit().await.map_err(database_error)
     }
 
     pub async fn heartbeat(&self, instance: Uuid, runner_mode: &str) -> Result<(), Error> {

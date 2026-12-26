@@ -7,10 +7,13 @@ Use `http://127.0.0.1:8080/v1` on the pilot laptop or the private Tailscale HTTP
 | Header | Use |
 | --- | --- |
 | `Authorization: Bearer <virtual-key>` or `x-api-key` | Virtual authentication for model routes. Optional introspected OAuth applies to management APIs with configured identity mapping. |
-| `x-team-id` and `x-project-id` | Supply both to enable project-scoped lookup and retrieval. The gateway validates project membership and that the team matches. |
+| `x-team-id` and `x-project-id` | Supply both to enable project-scoped lookup and retrieval. The gateway validates project and team membership, and that the team works on the project. |
+| `x-group-id` | Optional. Adds the memory of a feature group the person belongs to. |
+| `x-memory-individual` | `include` (default) or `exclude` the person's own notes. |
 | `x-contract-id` and `x-contract-version` | Supply both on covered work. The gateway binds an approved version within the scoped project. |
 | `x-session-id` | Correlates routing and session pauses. Use a stable ID within the intended session. |
 | `x-team-memory: capture` or `reuse` | Opts into response-cache behavior for eligible scoped requests. The modes require team and project headers. |
+| Response `x-memory-context`, `x-memory-manifest` | `ready`, `degraded` or `unscoped`, and the record of what the request was given. |
 | Response `x-request-id` | Correlation ID for evidence, acceptance, usage, and a later claim. |
 
 ## Endpoint map
@@ -25,6 +28,8 @@ Routes and exact wire types are in the [OpenAPI document](../openapi.json) and t
 | Model registration | `POST /api/admin/models` |
 | Project lifecycle | `POST /api/projects`, `PUT /api/projects/{project}/members/{user}`, `PUT /api/projects/{project}/commit` |
 | Project memory | `POST /api/projects/{project}/memory`, `POST /api/projects/{project}/memory/search` when enabled |
+| Documents and context | `GET/POST /api/projects/{project}/documents`, `/api/documents/{id}` and its actions, `POST /api/projects/{project}/context`, `GET /api/context/{id}` |
+| Repository sync | `GET/POST /api/projects/{project}/sync`, `POST /api/integrations/github` |
 | Requirements and acceptance | `POST /api/contracts`, `POST /api/contracts/{id}/{version}/approve`, `POST /api/requests/{id}/accept` |
 | Execution evidence | `PUT /api/requests/{request}/snapshots/{kind}`, `POST /api/requests/{id}/snapshot-jobs`, `PUT /api/requests/{request}/artifacts/{kind}` |
 | Claims and session control | `GET/POST /api/claims`, `GET /api/claims/{id}`, `POST /api/claims/{id}/review`, `POST /api/claims/{id}/appeal`, `POST /api/sessions/{session}/resume` |

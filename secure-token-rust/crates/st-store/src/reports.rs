@@ -162,6 +162,10 @@ impl Store {
     pub async fn list_projects(&self, actor: Principal) -> Result<Vec<Value>, Error> {
         self.rows(sqlx::query_scalar(
             "SELECT jsonb_build_object('id',p.id,'name',p.name,'team_id',p.team_id,'team',t.name,'access',m.user_id IS NOT NULL,
+             'teams',(SELECT COALESCE(jsonb_agg(jsonb_build_object('id',o.id,'name',o.name,'mine',tm.user_id IS NOT NULL,'role',tm.role) ORDER BY o.id<>p.team_id,o.name),'[]')
+               FROM project_teams l JOIN teams o ON (o.org_id,o.id)=(l.org_id,l.team_id)
+               LEFT JOIN team_members tm ON (tm.org_id,tm.team_id,tm.user_id)=(o.org_id,o.id,$2)
+               WHERE (l.org_id,l.project_id)=(p.org_id,p.id) AND l.revoked_at IS NULL AND ($3 OR tm.user_id IS NOT NULL)),
              'members',(SELECT count(*) FROM project_members x WHERE (x.org_id,x.project_id)=(p.org_id,p.id)),
              'current_commit',CASE WHEN m.user_id IS NOT NULL THEN p.current_commit END,
              'repository_url',CASE WHEN m.user_id IS NOT NULL THEN p.repository_url END,
@@ -186,8 +190,9 @@ impl Store {
              JOIN memberships u USING (org_id,user_id) WHERE m.org_id=$1 AND m.project_id=$2 ORDER BY {NAME},u.user_id"
         )).bind(actor.org_id).bind(project)).await?);
         // Group membership decides who can read group notes, so others see only the groups they are in.
+        detail["teams"] = json!(self.linked_teams(actor, project).await?);
         detail["groups"] = json!(self.rows(sqlx::query_scalar(&format!(
-            "SELECT jsonb_build_object('id',g.id,'name',g.name,
+            "SELECT jsonb_build_object('id',g.id,'name',g.name,'team_id',g.team_id,'team',(SELECT name FROM teams t WHERE (t.org_id,t.id)=(g.org_id,g.team_id)),
              'mine',EXISTS(SELECT 1 FROM feature_members f WHERE (f.org_id,f.project_id,f.group_id,f.user_id)=(g.org_id,g.project_id,g.id,$3)),
              'people',(SELECT COALESCE(jsonb_agg(jsonb_build_object('id',u.user_id,'name',{NAME}) ORDER BY {NAME}),'[]')
                FROM feature_members f JOIN memberships u USING (org_id,user_id)
@@ -218,7 +223,7 @@ impl Store {
             "SELECT jsonb_build_object('server_id',m.server_id,'alias',m.alias,'upstream_model',m.upstream_model,
              'server',s.name,'base_url',CASE WHEN $2 THEN s.base_url END,'uses_secret',CASE WHEN $2 THEN s.secret_name IS NOT NULL END,
              'task_tags',m.task_tags,'cost_per_million',m.cost_per_million,'quality',m.quality,'priority',m.priority,
-             'enabled',m.enabled AND s.enabled,
+             'context_tokens',m.context_tokens,'enabled',m.enabled AND s.enabled,
              'last_attempt',(SELECT jsonb_build_object('status',a.status,'at',a.recorded_at) FROM model_attempts a
                WHERE (a.org_id,a.server_id,a.alias)=(m.org_id,m.server_id,m.alias) ORDER BY a.recorded_at DESC LIMIT 1))
              FROM models m JOIN model_servers s ON (s.org_id,s.id)=(m.org_id,m.server_id)
@@ -233,7 +238,7 @@ impl Store {
         alias: &str,
     ) -> Result<Candidate, Error> {
         sqlx::query_as(
-            "SELECT m.server_id,m.alias,m.upstream_model,s.base_url,s.secret_name,m.cost_per_million,m.quality
+            "SELECT m.server_id,m.alias,m.upstream_model,s.base_url,s.secret_name,m.cost_per_million,m.quality,m.context_tokens
              FROM models m JOIN model_servers s ON s.org_id=m.org_id AND s.id=m.server_id
              WHERE m.org_id=$1 AND m.server_id=$2 AND m.alias=$3 AND m.enabled AND s.enabled",
         )
@@ -683,6 +688,7 @@ impl Store {
               'oldest_waiting',LEAST((SELECT min(created_at) FROM claim_jobs WHERE org_id=$1),
                 (SELECT min(enqueued_at) FROM snapshot_jobs WHERE org_id=$1 AND state='pending')),
               'publications_waiting',(SELECT count(*) FROM agent_tasks WHERE org_id=$1 AND publish_state IN ('pending','publishing')),
+              'memory',(SELECT COALESCE(jsonb_object_agg(state,n),'{}') FROM (SELECT state,count(*) AS n FROM memory_jobs WHERE org_id=$1 GROUP BY state) m),
               'migration',(SELECT max(version) FROM _sqlx_migrations WHERE success))",
         )
         .bind(actor.org_id)

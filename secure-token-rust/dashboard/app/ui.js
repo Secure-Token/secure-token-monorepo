@@ -53,8 +53,8 @@ export const id = (value, name = 'ID') => (value
   : h('span', { class: 'muted' }, 'None'));
 
 const TONE = {
-  good: ['completed', 'accepted', 'settled', 'published', 'active', 'reused', 'complete'],
-  warn: ['pending', 'review', 'verify', 'submitted', 'appealed', 'revision', 'running', 'publishing', 'settlement_blocked', 'incomplete'],
+  good: ['completed', 'approved', 'recorded', 'ready', 'verified', 'accepted', 'settled', 'published', 'active', 'reused', 'complete'],
+  warn: ['pending', 'draft', 'queued', 'indexing', 'staging', 'proposed', 'changes_requested', 'degraded', 'review', 'verify', 'submitted', 'appealed', 'revision', 'running', 'publishing', 'settlement_blocked', 'incomplete'],
   bad: ['failed', 'rejected', 'blocked', 'expired', 'stale'],
 };
 /** @param {string} state @param {string} [text] */
